@@ -1,0 +1,53 @@
+{
+  "name": "NutriScan AI — Diario visual de comidas",
+  "short_name": "NutriScan",
+  "description": "Fotografía tus comidas y obtén estimaciones nutricionales instantáneas con el motor de NutriScan AI. Diario privado, local y sin cuentas.",
+  "lang": "es",
+  "dir": "ltr",
+  "id": "./",
+  "start_url": "./?source=pwa",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "portrait",
+  "background_color": "#0E1110",
+  "theme_color": "#0E1110",
+  "categories": ["health", "food", "lifestyle", "utilities"],
+  "prefer_related_applications": false,
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Escanear comida",
+      "short_name": "Escanear",
+      "description": "Abre el escáner para fotografiar un plato",
+      "url": "./?action=scan",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Coach",
+      "short_name": "Coach",
+      "description": "Abre tu plan semanal de nutrición y entrenamiento",
+      "url": "./?action=coach",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ]
+}

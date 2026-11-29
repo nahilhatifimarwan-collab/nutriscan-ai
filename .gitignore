@@ -1,0 +1,12 @@
+node_modules/
+.env
+.env.*
+!.env.example
+.vercel/
+vercel/.vercel/
+.netlify/
+dist/
+*.log
+output.txt
+.DS_Store
+Thumbs.db

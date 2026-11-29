@@ -1,0 +1,949 @@
+<!doctype html>
+<html lang="es" data-mode="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="nutriscan-build" content="7.5.2">
+  <title>NutriScan AI — Diario visual de comidas</title>
+  <meta name="description" content="Fotografía tu comida y obtén una estimación nutricional instantánea con el motor de NutriScan AI. Diario privado, sin cuentas y sin suscripciones.">
+  <meta name="theme-color" content="#0E1110">
+  <meta name="theme-color" content="#0E1110" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#F3F1EB" media="(prefers-color-scheme: light)">
+  <meta name="color-scheme" content="dark light">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="NutriScan">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./icons/icon-180.png">
+  <link rel="icon" href="./icons/icon-192.png" sizes="192x192" type="image/png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=DM+Mono:wght@400;500&family=Figtree:wght@400;500;600;700&family=Noto+Sans+Arabic:wght@400;500;600;700&display=swap">
+  <script src="./assets/boot.js?v=7.5.2"></script>
+  <link rel="stylesheet" href="./assets/app.css?v=7.5.2">
+  <script type="module" src="./assets/app.js?v=7.5.2"></script>
+  <script type="module" src="./assets/apple-fluid.js?v=7.5.2"></script>
+  <script type="module" src="./assets/liquid-glass.js?v=7.5.2"></script>
+  <script type="module" src="./assets/onboarding.js?v=7.5.2"></script>
+</head>
+<body data-mode="dark" data-theme="emerald">
+  <div class="aurora" aria-hidden="true">
+    <span class="aurora-blob aurora-a"></span>
+    <span class="aurora-blob aurora-b"></span>
+    <span class="aurora-blob aurora-c"></span>
+    <span class="aurora-grain"></span>
+  </div>
+
+  <svg class="sprite" aria-hidden="true" focusable="false">
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M3.5 10.7 12 3.8l8.5 6.9V20a1 1 0 0 1-1 1h-5v-6h-5v6h-5a1 1 0 0 1-1-1z"/></symbol>
+    <symbol id="i-scan" viewBox="0 0 24 24"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M8 12h8"/></symbol>
+    <symbol id="i-history" viewBox="0 0 24 24"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1M3.5 4.5V9h4.5"/><path d="M12 7.5V12l3 2"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2.2"/><circle cx="8" cy="17" r="2.2"/></symbol>
+    <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2l1.4-2h6.2l1.4 2h2A1.5 1.5 0 0 1 20 8.5v9A1.5 1.5 0 0 1 18.5 19h-13A1.5 1.5 0 0 1 4 17.5z"/><circle cx="12" cy="13" r="3.4"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="m4.5 16.5 4.6-4.3 3.4 3 2.5-2.2 4.5 4"/></symbol>
+    <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M12 3.5c.6 4.6 2.4 6.4 7 7-4.6.6-6.4 2.4-7 7-.6-4.6-2.4-6.4-7-7 4.6-.6 6.4-2.4 7-7Z"/><path d="M18.5 15.5c.3 2 1 2.7 3 3-2 .3-2.7 1-3 3-.3-2-1-2.7-3-3 2-.3 2.7-1 3-3Z"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 6.5h15M9 6.5V4.8c0-.7.6-1.3 1.3-1.3h3.4c.7 0 1.3.6 1.3 1.3v1.7M6.5 6.5l.9 12.2c.06.9.8 1.6 1.7 1.6h5.8c.9 0 1.64-.7 1.7-1.6l.9-12.2"/><path d="M10 10.5v6M14 10.5v6"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3.5v11M7.5 10.5 12 15l4.5-4.5M4.5 18.5v1a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5v-1"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M4.5 18.5v1a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5v-1"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m4.5 12.5 5 5 10-11"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4.5 19.5h4l10.2-10.2a2.3 2.3 0 0 0-3.2-3.2L5.3 16.3z"/><path d="m13.8 7.8 3.2 3.2"/></symbol>
+    <symbol id="i-install" viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M11 6.5h2M12 11v5M9.8 13.8 12 16l2.2-2.2"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.8v.2"/></symbol>
+    <symbol id="i-wifi-off" viewBox="0 0 24 24"><path d="M3 4l18 16M8.5 15.5a5 5 0 0 1 7 0M5.5 12a10 10 0 0 1 3.2-2M15 10a10 10 0 0 1 3.5 2M2.5 8.7A15 15 0 0 1 8 5.8M16 5.8a15 15 0 0 1 5.5 2.9"/><path d="M12 19h.01"/></symbol>
+    <symbol id="i-leaf" viewBox="0 0 24 24"><path d="M20 4C12 4 5 8 5 15c0 3 2 5 5 5 7 0 10-7 10-16Z"/><path d="M4 21c2-6 6-9 11-11"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3.5h7l5 5v12A1.5 1.5 0 0 1 16.5 22h-10A1.5 1.5 0 0 1 5 20.5v-15A1.5 1.5 0 0 1 6.5 4Z"/><path d="M13 3.5v5h5M8.5 13h7M8.5 17h5"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M5 6.5A2.5 2.5 0 0 1 7.5 4h9A2.5 2.5 0 0 1 19 6.5v6A2.5 2.5 0 0 1 16.5 15H10l-4.5 4v-4A2.5 2.5 0 0 1 5 12.5Z"/></symbol>
+    <symbol id="i-drop" viewBox="0 0 24 24"><path d="M12 3.5c-3.8 4.6-6 7.9-6 11a6 6 0 0 0 12 0c0-3.1-2.2-6.4-6-11Z"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3.6 2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8Z"/></symbol>
+    <symbol id="i-flame" viewBox="0 0 24 24"><path d="M12.5 3.5c.8 3.2 4.5 5 4.5 9.5a5 5 0 0 1-10 0c0-2.5 1.2-4.3 2.5-5.8-.2 1.8.8 2.8 1.8 2.8 1.2 0 1.7-1.6 1.2-6.5Z"/></symbol>
+    <symbol id="i-award" viewBox="0 0 24 24"><circle cx="12" cy="9" r="5"/><path d="m9.5 13.5-1 7 3.5-2 3.5 2-1-7"/></symbol>
+    <symbol id="i-utensils" viewBox="0 0 24 24"><path d="M6.5 3.5v7a2.5 2.5 0 0 0 5 0v-7M9 3.5V20.5M17.5 3.5c0 4 0 7-2 9v8"/></symbol>
+  </svg>
+
+  <div id="offlineBanner" class="offline-banner" hidden>
+    <svg class="ico"><use href="#i-wifi-off"></use></svg>
+    <span data-i18n="offline_banner">Sin conexión. Puedes consultar tu historial; para analizar fotos necesitas internet.</span>
+  </div>
+
+  <div class="shell">
+    <header class="topbar">
+      <a class="brand" href="#home" data-i18n-aria="brand_home_aria" aria-label="NutriScan AI, inicio">
+        <span class="brand-mark"><svg class="ico"><use href="#i-leaf"></use></svg></span>
+        <span class="brand-name">NutriScan <span class="brand-ai">AI</span></span>
+      </a>
+      <div class="topbar-right">
+        <button class="profile-chip" id="profileSwitcherBtn" type="button" data-i18n-aria="switch_profile_aria" aria-label="Cambiar perfil">
+          <span class="profile-chip-avatar" id="profileAvatar">T</span>
+          <span class="profile-chip-name" id="profileNameTop">Tú</span>
+        </button>
+        <span class="topbar-date" id="topbarDate"></span>
+      </div>
+    </header>
+
+    <main class="main" id="main">
+      <!-- ══════════════ HOME ══════════════ -->
+      <section class="view" id="view-home" data-view="home" aria-labelledby="homeTitle">
+        <div class="home-head home-head--compact">
+          <p class="sr-only" id="homeGreeting">Buenos días</p>
+          <h1 class="display" id="homeTitle" data-i18n="home_title">Resumen de hoy</h1>
+          <p class="muted home-sub" id="homeDate">Hoy</p>
+          <div class="streak-chip" id="streakChip" hidden>
+            <span id="streakIcon"><svg class="ico" aria-hidden="true"><use href="#i-leaf"></use></svg></span>
+            <span id="streakText">Racha: 0 días</span>
+          </div>
+        </div>
+
+        <div class="editorial-main">
+          <section class="hero glass" data-i18n-aria="home_title" aria-label="Resumen de hoy">
+            <div class="hero-ring">
+              <svg class="ring" viewBox="0 0 200 200" role="img" aria-labelledby="ringLabel">
+                <title id="ringLabel" data-i18n="ring_label">Progreso de calorías de hoy</title>
+                <defs>
+                  <linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0" stop-color="var(--accent-glow)"/>
+                    <stop offset=".55" stop-color="var(--accent-color)"/>
+                    <stop offset="1" stop-color="var(--accent-glow)"/>
+                  </linearGradient>
+                </defs>
+                <circle class="ring-track" cx="100" cy="100" r="84"></circle>
+                <circle class="ring-fill" id="ringFill" cx="100" cy="100" r="84"></circle>
+              </svg>
+              <div class="ring-center">
+                <span class="ring-value" id="homeKcal">0</span>
+                <span class="ring-label" data-i18n="kcal_today">kcal hoy</span>
+              </div>
+            </div>
+            <div class="hero-side">
+              <div class="hero-topline">
+                <p class="label" data-i18n="daily_goal">Objetivo diario</p>
+                <button class="text-btn" type="button" data-nav="settings" data-i18n="adjust">Ajustar</button>
+              </div>
+              <p class="hero-remaining" id="homeRemaining">—</p>
+              <div class="macro-list" id="homeMacros"></div>
+            </div>
+          </section>
+
+          <div class="section-head" id="homeMealsHead">
+            <h2 data-i18n="meals_today">Comidas de hoy</h2>
+            <button class="text-btn" type="button" data-nav="history" data-i18n="view_history">Ver historial</button>
+          </div>
+          <div id="homeMeals" class="meal-list" aria-live="polite"></div>
+        </div>
+
+        <aside class="editorial-rail">
+          <button class="scan-cta glass" type="button" data-nav="scanner">
+            <span class="scan-cta-icon"><svg class="ico"><use href="#i-camera"></use></svg></span>
+            <span class="scan-cta-text">
+              <strong data-i18n="scan_cta_title">Analizar una comida</strong>
+              <span data-i18n="scan_cta_sub">Foto, código de barras o etiqueta nutricional</span>
+            </span>
+            <svg class="ico scan-cta-chevron"><use href="#i-chevron"></use></svg>
+          </button>
+
+          <button class="btn btn-secondary btn-sm" id="suggestRecipeBtn" type="button">
+            <svg class="ico"><use href="#i-sparkle"></use></svg> <span data-i18n="suggest_recipe_btn">Sugerir receta según lo que te falta</span>
+          </button>
+
+          <div class="section-head" id="homeFavoritesHead">
+            <div class="quick-tabs" role="tablist" data-i18n-aria="quick_log_aria" aria-label="Registro rápido">
+              <button class="quick-tab active" id="quickTabRecent" type="button" role="tab" aria-selected="true" data-quick-tab="recent" data-i18n="tab_recent">Recientes</button>
+              <button class="quick-tab" id="quickTabFav" type="button" role="tab" aria-selected="false" data-quick-tab="favorites" data-i18n="tab_favorites">Favoritos</button>
+            </div>
+            <button class="text-btn" type="button" id="addFavoriteFromReview" hidden data-i18n="add_current">Añadir actual</button>
+          </div>
+          <div id="homeFavorites" class="extra-chips"></div>
+
+          <div class="section-head" id="wellnessHead">
+            <h2 data-i18n="wellness_title">Bienestar de hoy</h2>
+          </div>
+          <div class="glass card wellness-card" id="wellnessCard">
+            <div class="wellness-row">
+              <span data-i18n="water">Agua</span>
+              <div class="wellness-water" id="waterGlasses"></div>
+            </div>
+            <div class="wellness-row">
+              <span data-i18n="sleep_h">Sueño (h)</span>
+              <input class="field" id="sleepInput" type="number" min="0" max="14" step="0.5" style="width:90px">
+            </div>
+            <div class="wellness-row">
+              <span data-i18n="mood">Ánimo</span>
+              <div class="extra-chips" id="moodChips">
+                <button class="chip" type="button" data-mood="great" data-i18n="mood_great">Óptimo</button>
+                <button class="chip" type="button" data-mood="good" data-i18n="mood_good">Bien</button>
+                <button class="chip" type="button" data-mood="ok" data-i18n="mood_ok">Normal</button>
+                <button class="chip" type="button" data-mood="low" data-i18n="mood_low">Bajo</button>
+                <button class="chip" type="button" data-mood="bad" data-i18n="mood_bad">Mal</button>
+              </div>
+            </div>
+            <p class="fineprint" id="fastingStatus"></p>
+          </div>
+        </aside>
+      </section>
+
+      <!-- ══════════════ SCANNER ══════════════ -->
+      <section class="view" id="view-scanner" data-view="scanner" aria-labelledby="scannerTitle">
+        <div class="view-head">
+          <h1 class="display" id="scannerTitle" data-i18n="scan_title">Fotografía tu plato</h1>
+          <p class="muted" data-i18n="scan_sub">Haz la foto con buena luz y desde arriba. La IA estima alimentos y gramos para que los revises antes de guardar.</p>
+        </div>
+
+        <div id="scanStage">
+          <div class="scan-card glass" id="dropzone">
+            <input type="file" id="cameraInput" accept="image/*" capture="environment" hidden>
+            <input type="file" id="galleryInput" accept="image/*" hidden>
+            <input type="file" id="labelInput" accept="image/*" hidden>
+
+            <div class="scan-empty" id="scanEmpty">
+              <div class="scan-illustration" aria-hidden="true">
+                <span class="scan-corner tl"></span><span class="scan-corner tr"></span>
+                <span class="scan-corner bl"></span><span class="scan-corner br"></span>
+                <svg class="ico"><use href="#i-camera"></use></svg>
+              </div>
+              <p class="scan-empty-title" data-i18n="scan_empty_title">Añade una foto del plato</p>
+              <p class="muted small" data-i18n="scan_empty_sub">La imagen se reduce en tu dispositivo antes de enviarse. Nunca se comparte con otros usuarios.</p>
+              <div class="scan-buttons">
+                <button class="btn btn-primary" id="cameraBtn" type="button">
+                  <svg class="ico"><use href="#i-camera"></use></svg> <span data-i18n="take_photo">Hacer foto</span>
+                </button>
+                <button class="btn btn-secondary" id="galleryBtn" type="button">
+                  <svg class="ico"><use href="#i-image"></use></svg> <span data-i18n="pick_gallery">Elegir de galería</span>
+                </button>
+                <button class="btn btn-secondary" id="barcodeBtn" type="button">
+                  <svg class="ico"><use href="#i-search"></use></svg> <span data-i18n="barcode_btn">Código de barras</span>
+                </button>
+                <button class="btn btn-secondary" id="labelBtn" type="button">
+                  <svg class="ico"><use href="#i-file"></use></svg> <span data-i18n="label_btn">Etiqueta nutricional</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="scan-preview-wrap" id="scanPreviewWrap" hidden>
+              <div class="scan-frame" id="scanFrame">
+                <img id="scanPreview" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1' height='1'/%3E" alt="">
+                <span class="scan-line" aria-hidden="true"></span>
+                <span class="scan-corner tl"></span><span class="scan-corner tr"></span>
+                <span class="scan-corner bl"></span><span class="scan-corner br"></span>
+              </div>
+              <div class="scan-preview-actions">
+                <button class="btn btn-quiet btn-sm" id="replaceBtn" type="button">
+                  <svg class="ico"><use href="#i-image"></use></svg> <span data-i18n="replace_btn">Cambiar</span>
+                </button>
+                <button class="btn btn-quiet btn-sm danger-text" id="removeBtn" type="button">
+                  <svg class="ico"><use href="#i-close"></use></svg> <span data-i18n="remove_btn">Quitar</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="note-block">
+            <button class="chip" id="noteToggle" type="button" aria-expanded="false" aria-controls="noteField">
+              <svg class="ico"><use href="#i-plus"></use></svg> <span data-i18n="add_context">Añadir contexto</span>
+            </button>
+            <div id="noteField" hidden>
+              <label class="field-label" for="scanNote" data-i18n="note_label">Detalles que la foto no muestra (opcional)</label>
+              <textarea id="scanNote" class="field" rows="2" maxlength="300" data-i18n-placeholder="note_placeholder" placeholder="Ej.: arroz integral, sin aceite; el vaso es de agua."></textarea>
+              <p class="fineprint" data-i18n="note_hint">Máximo 300 caracteres. Ayuda a afinar la estimación, pero no sustituye a la foto.</p>
+            </div>
+          </div>
+
+          <div class="scan-progress" id="scanProgress" hidden>
+            <div class="scan-progress-bar"><span id="scanProgressFill"></span></div>
+            <p class="status" id="scanProgressText" data-i18n="scan_prep">Preparando el análisis…</p>
+          </div>
+
+          <button class="btn btn-primary btn-lg analyze-btn" id="analyzeBtn" type="button" disabled>
+            <svg class="ico"><use href="#i-sparkle"></use></svg>
+            <span id="analyzeBtnLabel" data-i18n="analyze">Analizar fotografía</span>
+          </button>
+          <p class="status" id="scanStatus" role="status" aria-live="polite"></p>
+          <p class="fineprint center" data-i18n="scan_disclaimer">Estimaciones orientativas del motor nutricional de NutriScan AI, sin valor de diagnóstico médico.</p>
+        </div>
+
+        <div id="reviewStage" hidden>
+          <div class="review-hero">
+            <img id="reviewPhoto" class="review-photo" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1' height='1'/%3E" alt="">
+            <div class="review-hero-overlay">
+              <span class="badge" id="reviewConfidence">Confianza media</span>
+              <span class="badge badge-soft" id="reviewSourceBadge" data-i18n="engine_label">Motor NutriScan</span>
+            </div>
+            <div class="review-hero-caption">
+              <p class="label" data-i18n="review_label">Revisa y ajusta antes de guardar</p>
+              <p class="review-hero-kcal"><strong id="reviewKcal">0</strong> <span data-i18n="kcal_estimated">kcal estimadas</span></p>
+            </div>
+          </div>
+
+          <div class="glass card" id="reviewTotalsCard"></div>
+
+          <div class="glass card">
+            <div class="card-head">
+              <h2 data-i18n="portion_card_title">Ración y extras</h2>
+              <span class="muted small" data-i18n="portion_local">Ajuste local</span>
+            </div>
+            <div class="portion-bar" id="reviewPortionBar" role="radiogroup">
+              <button class="chip" type="button" data-portion="0.5" role="radio" aria-checked="false">0.5×</button>
+              <button class="chip" type="button" data-portion="0.75" role="radio" aria-checked="false">0.75×</button>
+              <button class="chip active" type="button" data-portion="1" role="radio" aria-checked="true">1×</button>
+              <button class="chip" type="button" data-portion="1.25" role="radio" aria-checked="false">1.25×</button>
+              <button class="chip" type="button" data-portion="1.5" role="radio" aria-checked="false">1.5×</button>
+              <button class="chip" type="button" data-portion="2" role="radio" aria-checked="false">2×</button>
+            </div>
+            <div class="extra-chips" id="extraChips">
+              <button class="chip" type="button" data-extra="oil" data-i18n="extra_oil">Aceite (+10g)</button>
+              <button class="chip" type="button" data-extra="bread" data-i18n="extra_bread">Pan (+30g)</button>
+              <button class="chip" type="button" data-extra="coffee" data-i18n="extra_coffee">Café</button>
+              <button class="chip" type="button" data-extra="water" data-i18n="extra_water">Agua</button>
+              <button class="chip" type="button" data-extra="zero" data-i18n="extra_zero">Refresco zero</button>
+              <button class="chip" type="button" data-extra="juice" data-i18n="extra_juice">Zumo</button>
+            </div>
+          </div>
+
+          <div class="glass card">
+            <div class="card-head">
+              <h2 data-i18n="name_moment_title">Nombre y momento</h2>
+            </div>
+            <label class="field-label" for="reviewName" data-i18n="meal_name_label">Nombre del plato</label>
+            <input class="field" id="reviewName" type="text" maxlength="90" autocomplete="off">
+            <div class="two-col">
+              <div>
+                <label class="field-label" for="reviewType" data-i18n="meal_type_label">Momento del día</label>
+                <select class="field" id="reviewType">
+                  <option value="Desayuno" data-i18n="meal_type_breakfast">Desayuno</option>
+                  <option value="Comida" data-i18n="meal_type_lunch">Comida</option>
+                  <option value="Merienda" data-i18n="meal_type_snack">Merienda</option>
+                  <option value="Cena" data-i18n="meal_type_dinner">Cena</option>
+                  <option value="Otro" data-i18n="meal_type_other">Otro</option>
+                </select>
+              </div>
+              <div>
+                <span class="field-label" data-i18n="analysis_label">Análisis</span>
+                <p class="field-static" id="reviewAnalyzedAt">—</p>
+              </div>
+            </div>
+            <p class="muted small" id="reviewSummary"></p>
+          </div>
+
+          <div class="glass card">
+            <div class="card-head">
+              <h2 data-i18n="detected_foods_title">Alimentos detectados</h2>
+              <span class="muted small" id="reviewCount"></span>
+            </div>
+            <div id="reviewItems" class="review-items"></div>
+            <div id="reviewWarnings"></div>
+            <form class="manual-add" id="manualAddForm">
+              <div class="manual-add-fields">
+                <input class="field" id="manualName" type="text" maxlength="90" data-i18n-placeholder="add_item_placeholder" placeholder="Añadir alimento (ej. aceite de oliva)" autocomplete="off">
+                <input class="field field-grams" id="manualGrams" type="number" inputmode="decimal" min="1" max="2000" step="1" value="100" aria-label="g">
+              </div>
+              <button class="btn btn-secondary btn-sm" type="submit" id="addItemBtn">
+                <svg class="ico"><use href="#i-plus"></use></svg> <span data-i18n="add_btn">Añadir</span>
+              </button>
+            </form>
+          </div>
+
+          <div class="review-actions">
+            <button class="btn btn-secondary" id="favoriteDraftBtn" type="button">
+              <svg class="ico" aria-hidden="true"><use href="#i-star"></use></svg> <span data-i18n="fav_btn">Favorito</span>
+            </button>
+            <button class="btn btn-secondary" id="discardDraftBtn" type="button" data-i18n="discard_btn">Descartar</button>
+            <button class="btn btn-primary" id="saveMealBtn" type="button">
+              <svg class="ico"><use href="#i-check"></use></svg> <span data-i18n="save">Guardar comida</span>
+            </button>
+          </div>
+          <p class="fineprint center" data-i18n="review_privacy_note">Al guardar, la comida y su foto se almacenan solo en este dispositivo. Puedes exportarlas o borrarlas cuando quieras.</p>
+        </div>
+      </section>
+
+      <!-- ══════════════ HISTORY ══════════════ -->
+      <section class="view" id="view-history" data-view="history" aria-labelledby="historyTitle">
+        <div class="view-head">
+          <h1 class="display" id="historyTitle" data-i18n="history_title">Historial de comidas</h1>
+          <p class="muted" data-i18n="history_sub">Registro privado en tu navegador. Consulta comidas anteriores, filtra por fechas y exporta tus datos cuando quieras.</p>
+        </div>
+
+        <div class="segmented" id="rangeChips" role="tablist">
+          <button type="button" role="tab" data-range="today" aria-selected="false" data-i18n="range_today">Hoy</button>
+          <button type="button" role="tab" data-range="week" aria-selected="true" class="active" data-i18n="range_week">7 días</button>
+          <button type="button" role="tab" data-range="month" aria-selected="false" data-i18n="range_month">30 días</button>
+          <button type="button" role="tab" data-range="all" aria-selected="false" data-i18n="range_all">Todo</button>
+        </div>
+
+        <div class="search-field glass">
+          <svg class="ico"><use href="#i-search"></use></svg>
+          <input id="historySearch" type="search" data-i18n-placeholder="search_history_placeholder" placeholder="Buscar comida o alimento" autocomplete="off">
+        </div>
+
+        <div class="segmented" id="historyViewToggle" role="tablist">
+          <button type="button" role="tab" data-history-view="list" aria-selected="true" class="active" data-i18n="view_list">Lista</button>
+          <button type="button" role="tab" data-history-view="calendar" aria-selected="false" data-i18n="view_calendar">Calendario</button>
+        </div>
+        <div class="range-summary glass" id="rangeSummary" aria-live="polite"></div>
+        <canvas id="historyChart" width="600" height="180" style="width:100%;max-width:100%;border-radius:14px;margin:8px 0;background:var(--glass)"></canvas>
+        <div id="historyList"></div>
+        <div id="historyCalendar" hidden></div>
+      </section>
+
+      <!-- ══════════════ COACH / PLAN ══════════════ -->
+      <section class="view" id="view-coach" data-view="coach" aria-labelledby="coachTitle">
+        <div class="view-head">
+          <h1 class="display" id="coachTitle" data-i18n="coach_title">Plan y seguimiento</h1>
+          <p class="muted" data-i18n="coach_sub">Resumen diario de objetivos, patrones recientes y planificación de comida y entreno generada con IA.</p>
+        </div>
+
+        <div class="editorial-main">
+          <section class="glass card coach-brief" id="coachBriefCard">
+            <div class="coach-head">
+              <div class="coach-avatar" aria-hidden="true"><svg class="ico"><use href="#i-sparkle"></use></svg></div>
+              <div class="coach-head-text">
+                <p class="label" id="coachGreeting" data-i18n="home_title">Resumen de hoy</p>
+                <h2 class="coach-name" id="coachFocusTitle"></h2>
+                <p class="muted small" id="coachFocusText" data-i18n="coach_loading">Cargando tu resumen…</p>
+              </div>
+            </div>
+            <div class="coach-stats" id="coachStats"></div>
+            <div class="extra-chips coach-actions" id="coachQuickActions">
+              <button class="chip" type="button" data-coach-action="water" data-i18n="coach_action_water">+1 vaso</button>
+              <button class="chip" type="button" data-coach-action="recipe" data-i18n="coach_action_recipe">Sugerir receta</button>
+              <button class="chip" type="button" data-coach-action="history" data-i18n="coach_action_history">Historial</button>
+              <button class="chip" type="button" data-coach-action="shopping" data-i18n="coach_action_shopping">Lista compra</button>
+              <button class="chip advanced-only" type="button" data-coach-action="restaurant" hidden data-i18n="coach_action_restaurant">Modo restaurante</button>
+            </div>
+            <ul class="coach-insights" id="coachInsights"></ul>
+          </section>
+
+          <section class="glass card" id="weeklyCompareCard">
+            <div class="card-head">
+              <h2 data-i18n="weekly_compare_title">Esta semana vs la anterior</h2>
+              <span class="muted small" data-i18n="last_7_days">Últimos 7 días</span>
+            </div>
+            <div id="weeklyCompare"></div>
+          </section>
+
+          <section class="glass card" id="patternsCard">
+            <div class="card-head">
+              <h2 data-i18n="patterns_title">Patrones detectados</h2>
+              <span class="muted small" data-i18n="days_14">14 días</span>
+            </div>
+            <ul class="coach-insights" id="patternsList"></ul>
+          </section>
+
+          <section class="glass card" id="coachGeneratorCard">
+            <div class="card-head">
+              <h2 data-i18n="plan_config_title">Configuración del plan</h2>
+              <span class="muted small">AI</span>
+            </div>
+            <div class="plan-config">
+              <div class="plan-config-full">
+                <label class="field-label" for="coachPlanType" data-i18n="plan_what_label">Qué quieres generar</label>
+                <select class="field" id="coachPlanType">
+                  <option value="full" data-i18n="plan_opt_full">Plan completo: comida + entrenamiento</option>
+                  <option value="nutrition" data-i18n="plan_opt_nutrition">Solo plan de comidas</option>
+                  <option value="training" data-i18n="plan_opt_training">Solo entrenamiento</option>
+                </select>
+              </div>
+              <div>
+                <label class="field-label" for="coachDays" data-i18n="coach_days_label">Días de entreno</label>
+                <select class="field" id="coachDays">
+                  <option value="3">3</option>
+                  <option value="4">4</option>
+                  <option value="5">5</option>
+                </select>
+              </div>
+              <div>
+                <label class="field-label" for="coachLevel" data-i18n="coach_level_label">Nivel</label>
+                <select class="field" id="coachLevel">
+                  <option value="beginner" data-i18n="level_beginner">Principiante</option>
+                  <option value="intermediate" data-i18n="level_intermediate">Intermedio</option>
+                </select>
+              </div>
+              <div class="plan-config-full">
+                <label class="field-label" for="coachEquipment" data-i18n="coach_equip_label">Material / lugar</label>
+                <select class="field" id="coachEquipment">
+                  <option value="bodyweight" data-i18n="equip_bodyweight">En casa sin material</option>
+                  <option value="home_dumbbells" data-i18n="equip_dumbbells">Con mancuernas</option>
+                  <option value="gym" data-i18n="equip_gym">Gimnasio</option>
+                </select>
+              </div>
+              <div class="plan-config-full">
+                <label class="field-label" for="coachNotes" data-i18n="coach_notes_label">Preferencias o alergias (opcional)</label>
+                <input class="field" id="coachNotes" type="text" maxlength="200" autocomplete="off" data-i18n-placeholder="coach_notes_placeholder" placeholder="Ej.: vegetariano, sin lactosa, sin frutos secos…">
+              </div>
+            </div>
+            <button class="btn btn-primary btn-lg" id="generateRoutineBtn" type="button">
+              <svg class="ico"><use href="#i-sparkle"></use></svg> <span data-i18n="generate_plan_btn">Generar plan con IA</span>
+            </button>
+            <p class="status" id="coachStatus" role="status" aria-live="polite"></p>
+            <p class="fineprint" data-i18n="coach_wait_note">La generación puede tardar unos segundos. Revisa siempre las cantidades y consulta a un profesional si tienes necesidades médicas.</p>
+          </section>
+        </div>
+
+        <aside class="editorial-rail">
+          <section class="glass card" id="challengeCard">
+            <div class="card-head">
+              <h2 data-i18n="challenge_title">Reto de la semana</h2>
+              <span class="muted small" id="challengeProgress">0/7</span>
+            </div>
+            <p class="muted" id="challengeText" data-i18n="challenge_calculating">Calculando tu reto…</p>
+            <div class="coach-bar" aria-hidden="true"><span id="challengeBar"></span></div>
+            <button class="btn btn-secondary btn-sm" type="button" id="challengeDoneBtn" style="margin-top:10px" data-i18n="challenge_mark_done">Marcar hoy como cumplido</button>
+          </section>
+
+          <section class="glass card" id="weightForecastCard">
+            <div class="card-head">
+              <h2 data-i18n="weight_forecast_title">Predicción de peso</h2>
+              <span class="muted small" data-i18n="trend_label">Tendencia</span>
+            </div>
+            <div id="weightForecast"></div>
+          </section>
+
+          <section class="glass card" id="weightHistoryCard">
+            <div class="card-head">
+              <h2 data-i18n="weight_history_title">Historial de peso</h2>
+              <span class="muted small" id="weightHistoryCount">0</span>
+            </div>
+            <div class="weight-add-row">
+              <input class="field" id="weightEntryInput" type="number" step="0.1" min="30" max="300" data-i18n-placeholder="weight_placeholder" placeholder="Peso (kg)" inputmode="decimal">
+              <input class="field" id="weightEntryDate" type="date">
+              <button class="btn btn-primary btn-sm" type="button" id="addWeightBtn" data-i18n="add_btn">Añadir</button>
+            </div>
+            <canvas id="weightHistoryChart" width="320" height="160" style="width:100%;max-width:320px;margin-top:12px"></canvas>
+            <ul class="coach-insights" id="weightHistoryList" style="margin-top:10px"></ul>
+          </section>
+        </aside>
+
+        <section class="glass card" id="coachSummaryCard" hidden>
+          <div class="card-head">
+            <h2 data-i18n="your_plan_title">Tu plan</h2>
+            <span class="muted small" id="coachPlanModel"></span>
+          </div>
+          <p class="muted" id="coachSummary"></p>
+          <div class="plan-targets" id="coachNutritionTargets"></div>
+          <button class="btn btn-secondary btn-sm" id="printPlanBtn" type="button" style="margin-top:10px" data-i18n="print_plan_btn">Imprimir / Guardar PDF</button>
+          <button class="btn btn-secondary btn-sm" id="shoppingListBtn" type="button" style="margin-top:6px" data-i18n="shopping_list_btn">Lista de la compra</button>
+        </section>
+
+        <section class="glass card plan-switch-card" id="planSwitchCard" hidden>
+          <div class="segmented plan-switch" id="planSwitch" role="tablist">
+            <button type="button" role="tab" data-plan-tab="nutrition" aria-selected="true" class="active" data-i18n="tab_nutrition">Nutrición</button>
+            <button type="button" role="tab" data-plan-tab="training" aria-selected="false" data-i18n="tab_training">Entrenamiento</button>
+          </div>
+        </section>
+
+        <section class="glass card" id="coachNutritionCard" hidden>
+          <div class="card-head">
+            <h2 data-i18n="meal_plan_title">Plan de comidas</h2>
+            <span class="muted small" id="coachNutritionMeta"></span>
+          </div>
+          <div id="coachNutritionDays" class="segmented day-tabs" role="tablist"></div>
+          <div id="coachNutritionDay" class="plan-day"></div>
+          <p class="fineprint" id="coachHydration"></p>
+        </section>
+
+        <section class="glass card" id="coachPlanCard" hidden>
+          <div class="card-head">
+            <h2 data-i18n="training_title">Entrenamiento</h2>
+            <span class="muted small" id="coachPlanMeta"></span>
+          </div>
+          <div id="coachTabs" class="segmented day-tabs" role="tablist"></div>
+          <div id="coachDay" class="plan-day"></div>
+        </section>
+
+        <section class="glass card" id="coachAdviceCard" hidden>
+          <div class="card-head">
+            <h2 data-i18n="coach_advice_title">Consejo del coach</h2>
+          </div>
+          <p class="muted" id="coachAdvice"></p>
+        </section>
+      </section>
+
+      <!-- ══════════════ SETTINGS ══════════════ -->
+      <section class="view" id="view-settings" data-view="settings" aria-labelledby="settingsTitle">
+        <div class="view-head">
+          <h1 class="display" id="settingsTitle" data-i18n="settings_title">Ajustes</h1>
+          <p class="muted" data-i18n="settings_sub">Preferencias, objetivos diarios, caché offline y gestión privada de datos en tu dispositivo.</p>
+        </div>
+
+        <div class="settings-col">
+          <section class="glass card settings-group">
+            <div class="settings-block">
+              <div class="card-head">
+                <h2 data-i18n="profile_appearance_title">Perfil y apariencia</h2>
+                <span class="muted small" data-i18n="local_badge">Local</span>
+              </div>
+              <form id="profileForm" class="goals-grid">
+                <div style="grid-column:1/-1">
+                  <label class="field-label" for="profileName" data-i18n="your_name_label">Tu nombre</label>
+                  <input class="field" id="profileName" type="text" maxlength="40" autocomplete="name" data-i18n-placeholder="name_placeholder" placeholder="Ej.: María">
+                </div>
+                <button class="btn btn-primary btn-sm goals-save" type="submit" data-i18n="save_name_btn">Guardar nombre</button>
+              </form>
+              <p class="fineprint" data-i18n="profile_saved_note">Se guarda solo en este navegador y personaliza el saludo inicial.</p>
+            </div>
+
+            <hr class="settings-divider">
+
+            <div class="settings-block">
+              <div class="settings-subhead">
+                <h3 data-i18n="profiles_title">Perfiles</h3>
+                <span class="muted small" data-i18n="profiles_multi_tag">Multiusuario local</span>
+              </div>
+              <p class="muted small" data-i18n="profiles_desc">Cada perfil mantiene su propio diario, metas, biometría y planes.</p>
+              <button class="btn btn-secondary btn-sm" id="manageProfilesBtn" type="button" data-i18n="manage_profiles_btn">Gestionar perfiles</button>
+            </div>
+
+            <hr class="settings-divider">
+
+            <div class="settings-block">
+              <div class="settings-subhead">
+                <h3 data-i18n="display_mode_title">Modo de pantalla e interfaz</h3>
+                <span class="muted small" data-i18n="light_dark_tag">Claro / Oscuro</span>
+              </div>
+              <div class="settings-actions">
+                <button class="btn btn-secondary btn-sm" id="theme-toggle" type="button" aria-pressed="false" data-i18n="to_light_mode">Cambiar a Modo Claro</button>
+                <div class="extra-chips" id="appModeChips">
+                  <button class="chip" type="button" data-appmode="essential" data-i18n="mode_essential">Esencial</button>
+                  <button class="chip" type="button" data-appmode="advanced" data-i18n="mode_advanced">Avanzado</button>
+                </div>
+              </div>
+              <p class="fineprint" data-i18n="mode_advanced_note">Avanzado añade modo restaurante y exportación CSV.</p>
+            </div>
+
+            <hr class="settings-divider">
+
+            <div class="settings-block">
+              <div class="settings-subhead">
+                <h3 data-i18n="language">Idioma</h3>
+                <span class="muted small" data-i18n="five_languages_tag">5 idiomas</span>
+              </div>
+              <div>
+                <label class="field-label" for="languageSelect" data-i18n="language_label">Idioma de la interfaz</label>
+                <select class="field" id="languageSelect">
+                  <option value="es">Español</option>
+                  <option value="en">English</option>
+                  <option value="fr">Français</option>
+                  <option value="pt">Português</option>
+                  <option value="ar">العربية</option>
+                </select>
+              </div>
+            </div>
+          </section>
+
+          <section class="glass card settings-group">
+            <div class="settings-block" id="updateCard">
+              <div class="card-head">
+                <h2 data-i18n="app_guide_title">Aplicación y guía</h2>
+                <span class="muted small" id="appVersion">v7.5.2</span>
+              </div>
+              <p class="muted small" data-i18n="app_guide_desc">Instala NutriScan como PWA o fuerza una recarga limpia de caché conservando tus datos.</p>
+              <div class="settings-actions">
+                <button class="btn btn-secondary btn-sm" id="installBtn" type="button">
+                  <svg class="ico"><use href="#i-install"></use></svg> <span data-i18n="install_app_btn">Instalar aplicación</span>
+                </button>
+                <button class="btn btn-secondary btn-sm" id="forceUpdateBtn" type="button">
+                  <svg class="ico"><use href="#i-download"></use></svg> <span data-i18n="force_update_btn">Forzar actualización</span>
+                </button>
+                <button class="btn btn-secondary btn-sm" id="replayOnboardingBtn" type="button">
+                  <svg class="ico"><use href="#i-info"></use></svg> <span data-i18n="replay_onboarding_btn">Ver guía de bienvenida</span>
+                </button>
+              </div>
+              <p class="fineprint" id="installHint" data-i18n="install_hint_default">La instalación requiere HTTPS (o localhost) y un navegador compatible.</p>
+              <p class="fineprint" id="forceUpdateHint" data-i18n="force_update_hint">Comprueba la versión en el servidor, limpia la caché y recarga.</p>
+            </div>
+          </section>
+
+          <section class="glass card settings-group">
+            <div class="settings-block">
+              <div class="card-head">
+                <h2 data-i18n="data_privacy_title">Tus datos y privacidad</h2>
+              </div>
+              <p class="muted small" id="storageInfo" data-i18n="calculating_storage">Calculando almacenamiento…</p>
+              <div class="settings-actions">
+                <button class="btn btn-secondary btn-sm" id="exportBtn" type="button">
+                  <svg class="ico"><use href="#i-download"></use></svg> <span data-i18n="export_backup_btn">Exportar copia</span>
+                </button>
+                <button class="btn btn-secondary btn-sm advanced-only" id="exportCsvBtn" type="button" hidden>
+                  <svg class="ico"><use href="#i-file"></use></svg> <span data-i18n="export_csv_btn">Exportar CSV</span>
+                </button>
+                <button class="btn btn-secondary btn-sm" id="importMergeBtn" type="button">
+                  <svg class="ico"><use href="#i-upload"></use></svg> <span data-i18n="import_merge_btn">Importar y fusionar</span>
+                </button>
+                <button class="btn btn-secondary btn-sm" id="importReplaceBtn" type="button">
+                  <svg class="ico"><use href="#i-file"></use></svg> <span data-i18n="import_replace_btn">Restaurar y reemplazar</span>
+                </button>
+                <button class="btn btn-quiet btn-sm danger-text" id="clearBtn" type="button">
+                  <svg class="ico"><use href="#i-trash"></use></svg> <span data-i18n="clear_all_btn">Borrar todo</span>
+                </button>
+              </div>
+              <input type="file" id="importInput" accept="application/json,.json" hidden>
+              <p class="fineprint" data-i18n="export_photos_note">La exportación incluye las fotos locales en tu propio archivo.</p>
+            </div>
+
+            <hr class="settings-divider">
+
+            <div class="settings-block">
+              <div class="settings-subhead">
+                <h3 data-i18n="privacy_accuracy_title">Privacidad y precisión</h3>
+              </div>
+              <ul class="info-list">
+                <li data-i18n="privacy_photos_li">Fotos: se procesan temporalmente mediante el motor de análisis de NutriScan AI y no se almacenan en el servidor. Tu copia local se guarda en este navegador.</li>
+                <li data-i18n="privacy_est_li">Estimaciones: la identificación de ingredientes, pesos y referencias nutricionales procede del motor propio de NutriScan AI y se escala de forma aproximada.</li>
+                <li data-i18n="privacy_health_li">Salud: esta app es orientativa, no diagnostica ni trata enfermedades y no sustituye a un dietista-nutricionista.</li>
+              </ul>
+            </div>
+          </section>
+        </div>
+
+        <div class="settings-col">
+          <section class="glass card settings-group">
+            <div class="settings-block">
+              <div class="card-head">
+                <h2 data-i18n="bio_goals_title">Metas y biometría</h2>
+                <span class="muted small" data-i18n="approx_tag">Orientativo</span>
+              </div>
+              <form id="bioForm" class="goals-grid">
+                <div>
+                  <label class="field-label" for="bioAge" data-i18n="age_label">Edad (años)</label>
+                  <input class="field" id="bioAge" type="number" min="10" max="100" step="1" inputmode="numeric">
+                </div>
+                <div>
+                  <label class="field-label" for="bioWeight" data-i18n="weight_label">Peso (kg)</label>
+                  <input class="field" id="bioWeight" type="number" min="30" max="300" step="0.1" inputmode="decimal">
+                </div>
+                <div>
+                  <label class="field-label" for="bioHeight" data-i18n="height_label">Altura (cm)</label>
+                  <input class="field" id="bioHeight" type="number" min="100" max="230" step="1" inputmode="numeric">
+                </div>
+                <div>
+                  <label class="field-label" for="bioSex" data-i18n="sex_label">Sexo</label>
+                  <select class="field" id="bioSex">
+                    <option value="male" data-i18n="sex_male">Hombre</option>
+                    <option value="female" data-i18n="sex_female">Mujer</option>
+                  </select>
+                </div>
+                <div style="grid-column:1/-1">
+                  <label class="field-label" for="bioActivity" data-i18n="activity_label">Nivel de actividad</label>
+                  <select class="field" id="bioActivity">
+                    <option value="1.2" data-i18n="act_12">Sedentario</option>
+                    <option value="1.375" data-i18n="act_1375">Ligero</option>
+                    <option value="1.55" data-i18n="act_155">Moderado</option>
+                    <option value="1.725" data-i18n="act_1725">Activo</option>
+                    <option value="1.9" data-i18n="act_19">Muy activo</option>
+                  </select>
+                </div>
+                <div style="grid-column:1/-1">
+                  <label class="field-label" for="bioGoal" data-i18n="goal_label">Objetivo</label>
+                  <select class="field" id="bioGoal">
+                    <option value="cut" data-i18n="goal_cut">Pérdida de grasa / Definición</option>
+                    <option value="maintain" data-i18n="goal_maintain">Mantenimiento</option>
+                    <option value="bulk" data-i18n="goal_bulk">Volumen / Ganancia muscular</option>
+                  </select>
+                </div>
+                <button class="btn btn-primary btn-sm goals-save" type="submit" data-i18n="calc_save_goals_btn">Calcular y guardar metas</button>
+              </form>
+              <p class="fineprint" data-i18n="mifflin_note">Cálculo orientativo con Mifflin-St Jeor.</p>
+            </div>
+
+            <hr class="settings-divider">
+
+            <div class="settings-block">
+              <div class="settings-subhead">
+                <h3 data-i18n="goals">Objetivos diarios</h3>
+                <span class="muted small" data-i18n="manual_tag">Manual</span>
+              </div>
+              <form id="goalsForm" class="goals-grid">
+                <div>
+                  <label class="field-label" for="goalKcal" data-i18n="goal_kcal_label">Calorías (kcal)</label>
+                  <input class="field" id="goalKcal" type="number" min="800" max="6000" step="10" inputmode="numeric" required>
+                </div>
+                <div>
+                  <label class="field-label" for="goalProtein" data-i18n="goal_p_label">Proteínas (g)</label>
+                  <input class="field" id="goalProtein" type="number" min="10" max="400" step="1" inputmode="numeric" required>
+                </div>
+                <div>
+                  <label class="field-label" for="goalCarbs" data-i18n="goal_c_label">Hidratos (g)</label>
+                  <input class="field" id="goalCarbs" type="number" min="10" max="700" step="1" inputmode="numeric" required>
+                </div>
+                <div>
+                  <label class="field-label" for="goalFat" data-i18n="goal_f_label">Grasas (g)</label>
+                  <input class="field" id="goalFat" type="number" min="10" max="300" step="1" inputmode="numeric" required>
+                </div>
+                <button class="btn btn-primary btn-sm goals-save" type="submit" data-i18n="save_goals_btn">Guardar objetivos</button>
+              </form>
+            </div>
+          </section>
+
+          <section class="glass card settings-group">
+            <div class="settings-block">
+              <div class="settings-subhead">
+                <h3 data-i18n="fasting_title">Ayuno intermitente</h3>
+                <span class="muted small" data-i18n="window_tag">Ventana</span>
+              </div>
+              <form id="fastingForm" class="goals-grid">
+                <div style="grid-column:1/-1">
+                  <label class="field-label"><input type="checkbox" id="fastingEnabled"> <span data-i18n="enable_fasting_label">Activar ayuno</span></label>
+                </div>
+                <div>
+                  <label class="field-label" for="fastingStart" data-i18n="fasting_start_label">Inicio ventana (hora)</label>
+                  <input class="field" id="fastingStart" type="number" min="0" max="23" step="1" value="12">
+                </div>
+                <div>
+                  <label class="field-label" for="fastingEnd" data-i18n="fasting_end_label">Fin ventana (hora)</label>
+                  <input class="field" id="fastingEnd" type="number" min="0" max="23" step="1" value="20">
+                </div>
+                <button class="btn btn-primary btn-sm goals-save" type="submit" data-i18n="save_fasting_btn">Guardar ayuno</button>
+              </form>
+            </div>
+
+            <hr class="settings-divider">
+
+            <div class="settings-block">
+              <div class="settings-subhead">
+                <h3 data-i18n="reminders_title">Recordatorios</h3>
+                <span class="muted small" data-i18n="notifications_tag">Notificaciones</span>
+              </div>
+              <label class="field-label"><input type="checkbox" id="notifEnabled"> <span data-i18n="enable_reminders_label">Activar recordatorios</span></label>
+              <div class="goals-grid" style="margin-top:8px">
+                <div>
+                  <label class="field-label" for="notifBreakfast" data-i18n="breakfast_hour_label">Desayuno (hora)</label>
+                  <input class="field" id="notifBreakfast" type="number" min="0" max="23" step="1" value="8">
+                </div>
+                <div>
+                  <label class="field-label" for="notifLunch" data-i18n="lunch_hour_label">Comida (hora)</label>
+                  <input class="field" id="notifLunch" type="number" min="0" max="23" step="1" value="13">
+                </div>
+                <div>
+                  <label class="field-label" for="notifDinner" data-i18n="dinner_hour_label">Cena (hora)</label>
+                  <input class="field" id="notifDinner" type="number" min="0" max="23" step="1" value="20">
+                </div>
+              </div>
+              <button class="btn btn-primary btn-sm" id="saveNotifBtn" type="button" style="margin-top:8px" data-i18n="save_reminders_btn">Guardar recordatorios</button>
+              <p class="fineprint" id="notifStatus"></p>
+            </div>
+
+            <hr class="settings-divider">
+
+            <div class="settings-block">
+              <div class="settings-subhead">
+                <h3 data-i18n="badges_title">Logros y racha</h3>
+                <span class="muted small" id="badgeCount">0</span>
+              </div>
+              <div id="badgesList" class="extra-chips"></div>
+            </div>
+          </section>
+        </div>
+
+        <footer class="app-footer">
+          <p><span class="brand-inline">NutriScan<span class="brand-ai">AI</span></span> · <span data-i18n="footer_meta">v7.5.2 · Código abierto MIT</span></p>
+          <p class="fineprint" data-i18n="footer_note">Funciona en tu navegador sin cuentas ni suscripciones.</p>
+        </footer>
+      </section>
+    </main>
+
+    <nav class="tabbar glass" role="tablist" data-i18n-aria="nav_main_aria" aria-label="Navegación principal">
+      <button type="button" class="tab active" data-nav="home" role="tab" aria-selected="true" aria-controls="view-home">
+        <svg class="ico"><use href="#i-home"></use></svg><span data-i18n="nav_home">Inicio</span>
+      </button>
+      <button type="button" class="tab" data-nav="scanner" role="tab" aria-selected="false" aria-controls="view-scanner">
+        <svg class="ico"><use href="#i-scan"></use></svg><span data-i18n="nav_scan">Escanear</span>
+      </button>
+      <button type="button" class="tab" data-nav="history" role="tab" aria-selected="false" aria-controls="view-history">
+        <svg class="ico"><use href="#i-history"></use></svg><span data-i18n="nav_history">Historial</span>
+      </button>
+      <button type="button" class="tab" data-nav="coach" role="tab" aria-selected="false" aria-controls="view-coach">
+        <svg class="ico"><use href="#i-sparkle"></use></svg><span data-i18n="nav_coach">Coach</span>
+      </button>
+      <button type="button" class="tab" data-nav="settings" role="tab" aria-selected="false" aria-controls="view-settings">
+        <svg class="ico"><use href="#i-settings"></use></svg><span data-i18n="nav_settings">Ajustes</span>
+      </button>
+      <span class="tab-indicator" id="tabIndicator" data-index="0" aria-hidden="true"></span>
+    </nav>
+  </div>
+
+  <div class="modal" id="mealModal" hidden>
+    <div class="modal-backdrop" data-close-modal></div>
+    <div class="modal-sheet glass" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <div class="modal-grab" aria-hidden="true"></div>
+      <button class="icon-btn modal-close" type="button" data-close-modal data-i18n-aria="close_btn" aria-label="Cerrar">
+        <svg class="ico"><use href="#i-close"></use></svg>
+      </button>
+      <div id="modalContent"></div>
+    </div>
+  </div>
+
+  <div class="modal" id="profileModal" hidden>
+    <div class="modal-backdrop" data-close-profile></div>
+    <div class="modal-sheet glass" role="dialog" aria-modal="true" aria-labelledby="profileModalTitle">
+      <div class="modal-grab" aria-hidden="true"></div>
+      <button class="icon-btn modal-close" type="button" data-close-profile data-i18n-aria="close_btn" aria-label="Cerrar">
+        <svg class="ico"><use href="#i-close"></use></svg>
+      </button>
+      <div id="profileModalContent"></div>
+    </div>
+  </div>
+  <div class="modal" id="barcodeModal" hidden>
+    <div class="modal-backdrop" data-close-barcode></div>
+    <div class="modal-sheet glass" role="dialog" aria-modal="true">
+      <div class="modal-grab" aria-hidden="true"></div>
+      <button class="icon-btn modal-close" type="button" data-close-barcode data-i18n-aria="close_btn" aria-label="Cerrar"><svg class="ico"><use href="#i-close"></use></svg></button>
+      <div id="barcodeModalContent"></div>
+    </div>
+  </div>
+
+  <div class="modal" id="recipeModal" hidden>
+    <div class="modal-backdrop" data-close-recipe></div>
+    <div class="modal-sheet glass" role="dialog" aria-modal="true">
+      <div class="modal-grab" aria-hidden="true"></div>
+      <button class="icon-btn modal-close" type="button" data-close-recipe data-i18n-aria="close_btn" aria-label="Cerrar"><svg class="ico"><use href="#i-close"></use></svg></button>
+      <div id="recipeModalContent"></div>
+    </div>
+  </div>
+
+  <div class="modal" id="restaurantModal" hidden>
+    <div class="modal-backdrop" data-close-restaurant></div>
+    <div class="modal-sheet glass" role="dialog" aria-modal="true" aria-labelledby="restaurantTitle">
+      <div class="modal-grab" aria-hidden="true"></div>
+      <button class="icon-btn modal-close" type="button" data-close-restaurant data-i18n-aria="close_btn" aria-label="Cerrar"><svg class="ico"><use href="#i-close"></use></svg></button>
+      <div id="restaurantContent"></div>
+    </div>
+  </div>
+
+  <div class="modal" id="shoppingModal" hidden>
+    <div class="modal-backdrop" data-close-shopping></div>
+    <div class="modal-sheet glass" role="dialog" aria-modal="true">
+      <div class="modal-grab" aria-hidden="true"></div>
+      <button class="icon-btn modal-close" type="button" data-close-shopping data-i18n-aria="close_btn" aria-label="Cerrar"><svg class="ico"><use href="#i-close"></use></svg></button>
+      <div id="shoppingModalContent"></div>
+    </div>
+  </div>
+
+  <button class="chat-fab" id="chatFab" type="button" data-i18n-aria="chat_title" aria-label="AI Coach Chat"><svg class="ico" aria-hidden="true"><use href="#i-chat"></use></svg></button>
+  <div class="chat-panel glass" id="chatPanel" hidden>
+    <div class="chat-head">
+      <strong data-i18n="chat_title">AI Coach Chat</strong>
+      <button class="icon-btn" id="newChatBtn" type="button" data-i18n-aria="chat_new" aria-label="Nueva conversación"><svg class="ico" aria-hidden="true"><use href="#i-plus"></use></svg></button>
+      <button class="icon-btn" id="chatClose" type="button" data-i18n-aria="close_btn" aria-label="Cerrar"><svg class="ico" aria-hidden="true"><use href="#i-close"></use></svg></button>
+    </div>
+    <div class="chat-sidebar">
+      <div class="chat-sidebar-head">
+        <strong data-i18n="chat_conversations">Conversaciones</strong>
+      </div>
+      <div id="chatConversationList"></div>
+    </div>
+    <div class="chat-messages" id="chatMessages"></div>
+    <form class="chat-input" id="chatForm">
+      <input class="field" id="chatInput" type="text" maxlength="600" data-i18n-placeholder="chat_input_placeholder" placeholder="Pregunta algo..." autocomplete="off">
+      <button class="btn btn-primary btn-sm" type="submit" data-i18n="chat_send">Enviar</button>
+    </form>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <noscript>
+    <div class="noscript" data-i18n="noscript">NutriScan necesita JavaScript para analizar fotos y guardar tu diario.</div>
+  </noscript>
+</body>
+</html>

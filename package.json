@@ -1,0 +1,17 @@
+{
+  "name": "nutriscan-ai",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "PWA de diario visual de comidas con análisis nutricional por IA.",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "dev:mock": "node scripts/dev.mjs --mock",
+    "test": "node --test \"tests/*.test.mjs\"",
+    "icons": "powershell -ExecutionPolicy Bypass -File scripts/make-icons.ps1"
+  }
+}
