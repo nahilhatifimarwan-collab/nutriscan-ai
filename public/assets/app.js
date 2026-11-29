@@ -2846,7 +2846,11 @@ function renderChatMessages(conv) {
 }
 
 function formatChatMarkdown(rawText) {
-  const safe = esc(String(rawText || '').replace(/\r\n?/g, '\n'));
+  const normalized = String(rawText || '')
+    .replace(/\r\n?/g, '\n')
+    .replace(/([^\n])\s+(\*\*\d+\.[^*\n]+\*\*)/g, '$1\n\n$2')
+    .replace(/([^\n])\s+-\s+(?=\*\*|[A-ZÁÉÍÓÚÑ0-9])/g, '$1\n- ');
+  const safe = esc(normalized);
   const lines = safe.split('\n');
   const out = [];
   let inList = false;
