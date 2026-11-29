@@ -38,13 +38,13 @@ export default async function handler(req, res) {
       userPrompt,
       expectJson: false,
       temperature: 0.45,
-      maxTokens: 500,
+      maxTokens: 1400,
     });
 
     const rawReply = String(text || meta.defaultReply)
       .replace(/<\/?(?:conversation_context|user_message|user_note|food_query|product_info|barcode_code|user_profile|user_preferences)[^>]*>/gi, '')
       .trim();
-    const reply = (rawReply || meta.defaultReply).slice(0, clampNum(2400, 1, 2400, 0));
+    const reply = (rawReply || meta.defaultReply).slice(0, clampNum(6000, 1, 6000, 0));
     return res.status(200).json({ reply });
   } catch (err) {
     return sendAiError(res, err, 'chat_failed', 'No se pudo procesar el chat.');

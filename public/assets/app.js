@@ -1307,7 +1307,7 @@ function bindShell() {
         }
         if (state.activeProfileId !== reqProfileId) return;
         const bubbles = chatMessages.querySelectorAll('.chat-bubble.ai');
-        if (bubbles.length) bubbles[bubbles.length - 1].textContent = replyText;
+        if (bubbles.length) bubbles[bubbles.length - 1].innerHTML = formatChatMarkdown(replyText);
         saveChatConversations();
         renderChatSidebar();
         chatMessages.scrollTop = chatMessages.scrollHeight;
@@ -2845,50 +2845,104 @@ function renderChatMessages(conv) {
   el.scrollTop = el.scrollHeight;
 }
 
+/**
+ * Escapa el texto recibido y convierte Markdown básico (encabezados, tablas,
+ * listas con viñetas/numeradas, negrita, cursiva y código) en HTML seguro.
+ */
 function formatChatMarkdown(rawText) {
   const normalized = String(rawText || '')
     .replace(/\r\n?/g, '\n')
     .replace(/([^\n])\s+(\*\*\d+\.[^*\n]+\*\*)/g, '$1\n\n$2')
+    .replace(/([^\n])\s+(#{1,4}\s+)/g, '$1\n\n$2')
     .replace(/([^\n])\s+-\s+(?=\*\*|[A-ZÁÉÍÓÚÑ0-9])/g, '$1\n- ');
   const safe = esc(normalized);
   const lines = safe.split('\n');
   const out = [];
-  let inList = false;
+  let listType = null;
+
+  const closeList = () => {
+    if (listType) {
+      out.push(`</${listType}>`);
+      listType = null;
+    }
+  };
 
   const inline = (line) => line
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, '$1<em>$2</em>')
     .replace(/`([^`]+)`/g, '<code>$1</code>');
 
-  for (const rawLine of lines) {
-    const line = rawLine.trim();
+  const isTableRow = (l) => l.startsWith('|') && l.endsWith('|') && l.includes('|');
+  const isTableSep = (l) => /^\|[\s:-]+(?:\|[\s:-]+)+\|$/.test(l);
+  const splitCells = (l) => l.slice(1, -1).split('|').map((c) => inline(c.trim()));
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i].trim();
     if (!line) {
-      if (inList) { out.push('</ul>'); inList = false; }
+      closeList();
       continue;
     }
+
+    if (isTableRow(line) && i + 1 < lines.length && isTableSep(lines[i + 1].trim())) {
+      closeList();
+      const headers = splitCells(line);
+      out.push('<div class="chat-table-wrap"><table><thead><tr>');
+      out.push(headers.map((h) => `<th>${h}</th>`).join(''));
+      out.push('</tr></thead><tbody>');
+      i += 2;
+      while (i < lines.length && isTableRow(lines[i].trim())) {
+        const cells = splitCells(lines[i].trim());
+        out.push('<tr>' + cells.map((c) => `<td>${c}</td>`).join('') + '</tr>');
+        i += 1;
+      }
+      i -= 1;
+      out.push('</tbody></table></div>');
+      continue;
+    }
+
     const bulletMatch = line.match(/^(?:[-*•])\s+(.+)$/);
     if (bulletMatch) {
-      if (!inList) { out.push('<ul>'); inList = true; }
+      if (listType !== 'ul') {
+        closeList();
+        out.push('<ul>');
+        listType = 'ul';
+      }
       out.push(`<li>${inline(bulletMatch[1])}</li>`);
       continue;
     }
-    if (inList) { out.push('</ul>'); inList = false; }
+
+    const orderedMatch = line.match(/^\d+[.)]\s+(.+)$/);
+    if (orderedMatch) {
+      if (listType !== 'ol') {
+        closeList();
+        out.push('<ol>');
+        listType = 'ol';
+      }
+      out.push(`<li>${inline(orderedMatch[1])}</li>`);
+      continue;
+    }
+
+    closeList();
     const headingMatch = line.match(/^#{1,4}\s+(.+)$/);
     if (headingMatch) {
       out.push(`<p class="chat-heading"><strong>${inline(headingMatch[1])}</strong></p>`);
+    } else if (/^\*\*[^*\n]+\*\*$/.test(line)) {
+      out.push(`<p class="chat-heading">${inline(line)}</p>`);
     } else {
       out.push(`<p>${inline(line)}</p>`);
     }
   }
-  if (inList) out.push('</ul>');
+  closeList();
   return out.join('');
 }
 
 function appendChatMessage(role, text, save = true) {
   const el = $('#chatMessages');
   if (!el) return;
+  const normalizedRole = role === 'assistant' ? 'ai' : role;
   const bubble = document.createElement('div');
-  bubble.className = `chat-bubble ${role}`;
-  if (role === 'assistant') {
+  bubble.className = `chat-bubble ${normalizedRole}`;
+  if (normalizedRole === 'ai') {
     bubble.innerHTML = formatChatMarkdown(text);
   } else {
     bubble.textContent = text;

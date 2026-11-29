@@ -1,7 +1,7 @@
 /* NutriScan AI — offline shell. API calls are never cached.
  * Every deployment bumps VERSION; old caches are deleted on activate.
  */
-const VERSION = 'v7.5.3';
+const VERSION = 'v7.5.4';
 const CACHE_NAME = `nutriscan-${VERSION}`;
 const CORE = [
   './',
