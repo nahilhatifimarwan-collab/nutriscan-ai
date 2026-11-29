@@ -3487,3 +3487,10 @@ body.ob-open .chat-panel {
   body { background: #fff !important; color: #000 !important; }
   .btn, .segmented, .extra-chips { display: none !important; }
 }
+
+.chat-bubble p { margin: 0 0 8px; line-height: 1.5; }
+.chat-bubble p:last-child { margin-bottom: 0; }
+.chat-bubble .chat-heading { margin-top: 10px; }
+.chat-bubble ul { margin: 4px 0 8px; padding-inline-start: 18px; display: grid; gap: 4px; }
+.chat-bubble ul:last-child { margin-bottom: 0; }
+.chat-bubble li { line-height: 1.45; }

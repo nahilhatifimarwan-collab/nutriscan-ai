@@ -2845,12 +2845,50 @@ function renderChatMessages(conv) {
   el.scrollTop = el.scrollHeight;
 }
 
+function formatChatMarkdown(rawText) {
+  const safe = esc(String(rawText || '').replace(/\r\n?/g, '\n'));
+  const lines = safe.split('\n');
+  const out = [];
+  let inList = false;
+
+  const inline = (line) => line
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/`([^`]+)`/g, '<code>$1</code>');
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) {
+      if (inList) { out.push('</ul>'); inList = false; }
+      continue;
+    }
+    const bulletMatch = line.match(/^(?:[-*•])\s+(.+)$/);
+    if (bulletMatch) {
+      if (!inList) { out.push('<ul>'); inList = true; }
+      out.push(`<li>${inline(bulletMatch[1])}</li>`);
+      continue;
+    }
+    if (inList) { out.push('</ul>'); inList = false; }
+    const headingMatch = line.match(/^#{1,4}\s+(.+)$/);
+    if (headingMatch) {
+      out.push(`<p class="chat-heading"><strong>${inline(headingMatch[1])}</strong></p>`);
+    } else {
+      out.push(`<p>${inline(line)}</p>`);
+    }
+  }
+  if (inList) out.push('</ul>');
+  return out.join('');
+}
+
 function appendChatMessage(role, text, save = true) {
   const el = $('#chatMessages');
   if (!el) return;
   const bubble = document.createElement('div');
   bubble.className = `chat-bubble ${role}`;
-  bubble.textContent = text;
+  if (role === 'assistant') {
+    bubble.innerHTML = formatChatMarkdown(text);
+  } else {
+    bubble.textContent = text;
+  }
   el.appendChild(bubble);
   el.scrollTop = el.scrollHeight;
   if (save && state.currentChatId) {
