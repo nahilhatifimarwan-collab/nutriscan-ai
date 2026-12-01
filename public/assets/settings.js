@@ -601,6 +601,19 @@ export function setupSettings(ctx) {
     else { state.advancedMode = advanced; window.applyAdvancedMode?.(); }
     toast(t(advanced ? 'mode_advanced_on' : 'mode_essential_on', L));
   });
+  $('#glassModeChips')?.addEventListener('click', async (event) => {
+    const button = event.target.closest('[data-glassmode]');
+    if (!button) return;
+    const L = lang();
+    const enabled = button.dataset.glassmode === 'on';
+    if (typeof window.setLiquidGlassMode === 'function') await window.setLiquidGlassMode(enabled);
+    else {
+      state.liquidGlassMode = enabled;
+      window.NutriScanGlass?.setEnabled?.(enabled);
+      window.applyLiquidGlassMode?.();
+    }
+    toast(t(enabled ? 'glass_mode_on_toast' : 'glass_mode_off_toast', L));
+  });
   $('#manageProfilesBtn')?.addEventListener('click', () => window.openProfileSwitcher?.());
   $('#replayOnboardingBtn')?.addEventListener('click', () => {
     window.__nutriscanOnboarding?.show({ name: state.profile, lang: lang() });
@@ -608,7 +621,7 @@ export function setupSettings(ctx) {
 
   function updateVersionLabel() {
     const label = $('#appVersion');
-    if (label) label.textContent = `v${window.NutriScanBoot?.build || '7.6.5'}`;
+    if (label) label.textContent = `v${window.NutriScanBoot?.build || '7.7.0'}`;
   }
 
   $('#forceUpdateBtn')?.addEventListener('click', async () => {
@@ -647,6 +660,7 @@ export function setupSettings(ctx) {
     updateInstallUI();
     updateVersionLabel();
     if (typeof window.applyAdvancedMode === 'function') window.applyAdvancedMode();
+    if (typeof window.applyLiquidGlassMode === 'function') window.applyLiquidGlassMode();
   }
 
   return {

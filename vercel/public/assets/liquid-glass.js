@@ -1,35 +1,34 @@
 /**
- * NutriScan AI — Real WebGL Optical Liquid Glass Engine
+ * NutriScan AI — WebGL2 Optical Liquid Glass Engine (Tab Bar Only + Low-Spec Toggle)
  *
- * Renders genuine GPU-accelerated optical Liquid Glass using WebGL shaders:
- *  1. `#lg-aurora-gl` fullscreen background shader: organic mineral/emerald liquid
- *     caustics reactive to scroll & pointer in real time.
- *  2. `WebGLGlassRenderer`: single shared offscreen WebGL context executing a
- *     real GLSL fragment shader per floating glass surface:
- *       - Exact rounded-rect / capsule SDF geometry
- *       - Physical convex meniscus surface normal field (thick perimeter lip)
- *       - Snell's Law refraction (`refract`) with R/G/B chromatic dispersion (prism)
- *       - Real-time DOM backdrop scene texture (`uSceneTex`) sampling visible cards,
- *         rings, meal rows & accent buttons behind each panel on scroll/resize
- *       - Schlick Fresnel + pointer-reactive Blinn-Phong specular rim catchlights
- *       - Interactive liquid-drop metaball meniscus for the active `.tabbar` pill
+ * Applies real GPU Snell refraction, R/G/B chromatic dispersion, Fresnel rim
+ * catchlights, and a liquid-drop metaball pill exclusively to `.tabbar` (the bottom
+ * section switcher), keeping `.topbar`, cards, and panels serene and glare-free.
  *
- * Respects prefers-reduced-motion, prefers-reduced-transparency, and forced-colors,
- * and falls back cleanly to CSS glass if WebGL is unavailable.
+ * Users on low-spec hardware can toggle Liquid Glass off (`nutriscan_liquid_glass=off`),
+ * disposing WebGL resources completely and switching `.tabbar` to lightweight Material You.
  */
 
 const LG = (() => {
   'use strict';
 
+  const STORAGE_KEY = 'nutriscan_liquid_glass';
+  const SELECTOR = '.tabbar';
+
   const prefersRM = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  const prefersRT = () => window.matchMedia?.('(prefers-reduced-transparency: reduce)').matches;
   const prefersForcedColors = () => window.matchMedia?.('(forced-colors: active)').matches;
-
-  const SELECTOR = '.tabbar, .modal-sheet, .chat-panel, .scan-cta, .ob-panel, .topbar';
-
   const isDarkMode = () => document.documentElement.dataset.mode !== 'light';
 
-  /* ── Shared GLSL Utilities ───────────────────────────────── */
+  function readEnabledPref() {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved === 'off' || saved === '0' || saved === 'false') return false;
+    } catch { /* private mode */ }
+    return true;
+  }
+
+  let enabled = readEnabledPref();
+
   const VERT_SRC = `
     attribute vec2 aPos;
     varying vec2 vUv;
@@ -39,90 +38,46 @@ const LG = (() => {
     }
   `;
 
-  // Analytical liquid aurora used both by the background canvas and inside the glass shader
-  const GLSL_AURORA_FN = `
-    vec3 evalAurora(vec2 uv, float t, float darkMode, float scrollShift) {
-      vec2 p = uv - 0.5;
-      p.y += scrollShift * 0.06;
-
-      float w1 = sin(p.x * 3.1 + t * 0.35) * cos(p.y * 2.6 - t * 0.25);
-      float w2 = sin((p.x + p.y) * 4.2 - t * 0.42) * 0.5 + 0.5;
-      float blobA = exp(-length(p - vec2(-0.28 + 0.09 * sin(t * 0.28), -0.24 + 0.07 * cos(t * 0.22))) * 2.4);
-      float blobB = exp(-length(p - vec2( 0.30 + 0.08 * cos(t * 0.31),  0.26 + 0.08 * sin(t * 0.24))) * 2.3);
-      float blobC = exp(-length(p - vec2( 0.16 * sin(t * 0.19), -0.04 + 0.14 * cos(t * 0.27))) * 3.1);
-
-      if (darkMode > 0.5) {
-        vec3 base = vec3(0.050, 0.064, 0.060);       // #0D100F
-        vec3 emerald = vec3(0.14, 0.54, 0.36);
-        vec3 mintGlow = vec3(0.24, 0.78, 0.54);      // #3CC78A
-        vec3 tealSpec = vec3(0.12, 0.45, 0.50);
-        vec3 col = base;
-        col += emerald * (blobA * 0.52 + w2 * 0.08);
-        col += mintGlow * (blobB * 0.38 + max(0.0, w1) * 0.07);
-        col += tealSpec * (blobC * 0.34);
-        return clamp(col, 0.0, 1.0);
-      } else {
-        vec3 base = vec3(0.957, 0.965, 0.961);       // #F4F6F5
-        vec3 sage = vec3(0.72, 0.90, 0.82);
-        vec3 mint = vec3(0.66, 0.86, 0.78);
-        vec3 ice  = vec3(0.80, 0.91, 0.94);
-        vec3 col = base;
-        col = mix(col, sage, clamp(blobA * 0.62 + w2 * 0.10, 0.0, 0.60));
-        col = mix(col, mint, clamp(blobB * 0.52, 0.0, 0.50));
-        col = mix(col, ice,  clamp(blobC * 0.45 + max(0.0, w1) * 0.08, 0.0, 0.40));
-        return clamp(col, 0.0, 1.0);
-      }
-    }
-  `;
-
   const GLASS_FRAG = `
     precision highp float;
     varying vec2 vUv;
 
-    uniform vec2 uSize;          // CSS px of element
+    uniform vec2 uSize;          // CSS px of .tabbar
     uniform vec4 uRect;          // (left, top, width, height) in CSS px
     uniform vec2 uViewport;      // (innerWidth, innerHeight) in CSS px
     uniform float uRadius;       // border-radius in CSS px
     uniform float uTime;
     uniform float uDark;
     uniform float uScroll;
-    uniform float uIsFloating;   // 1.0 floating chrome, 0.0 bar/card
-    uniform float uOnlyAurora;   // 1.0 renders full-screen ambient aurora
     uniform vec2 uPointer;       // normalized pointer inside element (0..1)
     uniform vec4 uPill;          // active tab pill (cx, cy, halfW, halfH) in local px
-    uniform float uPillActive;   // 1.0 if tabbar pill enabled
-    uniform float uPillStretch;  // velocity stretch factor (0..1)
-    uniform sampler2D uSceneTex; // offscreen raster of DOM elements below
+    uniform float uPillActive;
+    uniform float uPillStretch;  // spring velocity stretch factor (0..1)
+    uniform sampler2D uSceneTex; // offscreen DOM backdrop under .tabbar
     uniform float uHasSceneTex;
-
-    ${GLSL_AURORA_FN}
 
     float sdRoundBox(vec2 p, vec2 b, float r) {
       vec2 q = abs(p) - b + r;
       return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
     }
 
-    // Approximate squircle softness using rounded box SDF + smooth corner blend
-    float sdGlass(vec2 p, vec2 b, float r) {
-      return sdRoundBox(p, b, r);
-    }
-
     vec2 calcNormal2D(vec2 p, vec2 b, float r) {
       float eps = 1.25;
-      float dx = sdGlass(p + vec2(eps, 0.0), b, r) - sdGlass(p - vec2(eps, 0.0), b, r);
-      float dy = sdGlass(p + vec2(0.0, eps), b, r) - sdGlass(p - vec2(0.0, eps), b, r);
+      float dx = sdRoundBox(p + vec2(eps, 0.0), b, r) - sdRoundBox(p - vec2(eps, 0.0), b, r);
+      float dy = sdRoundBox(p + vec2(0.0, eps), b, r) - sdRoundBox(p - vec2(0.0, eps), b, r);
       vec2 g = vec2(dx, dy);
       float len = length(g);
       return len > 0.0001 ? g / len : vec2(0.0);
     }
 
-    vec3 sampleBackdrop(vec2 screenUv, float blurPx) {
+    vec3 sampleScene(vec2 screenUv, float blurPx) {
       vec2 suv = clamp(screenUv, vec2(0.002), vec2(0.998));
-      // Canvas origin is top-left in DOM; flip Y for WebGL texture coords when needed
       vec2 texUv = vec2(suv.x, 1.0 - suv.y);
-      vec3 bg = evalAurora(suv, uTime, uDark, uScroll);
+      vec3 base = uDark > 0.5
+        ? mix(vec3(0.055, 0.070, 0.065), vec3(0.095, 0.145, 0.125), 0.5 + 0.5 * sin(suv.x * 3.2 + uScroll * 1.6))
+        : mix(vec3(0.945, 0.960, 0.953), vec3(0.86, 0.92, 0.89), 0.5 + 0.5 * cos(suv.x * 2.8 + uScroll * 1.4));
 
-      if (uHasSceneTex < 0.5) return bg;
+      if (uHasSceneTex < 0.5) return base;
 
       vec3 scene = texture2D(uSceneTex, texUv).rgb;
       if (blurPx > 0.25) {
@@ -134,128 +89,110 @@ const LG = (() => {
         acc += texture2D(uSceneTex, clamp(texUv + vec2(-off.x, -off.y), 0.002, 0.998)).rgb * 0.18;
         scene = acc;
       }
-      return mix(bg, scene, 0.85);
+      return mix(base, scene, 0.88);
     }
 
     void main() {
-      if (uOnlyAurora > 0.5) {
-        vec3 col = evalAurora(vec2(vUv.x, 1.0 - vUv.y), uTime, uDark, uScroll);
-        float ptrGlow = exp(-length(vec2(vUv.x, 1.0 - vUv.y) - uPointer) * 3.2);
-        col += (uDark > 0.5 ? vec3(0.18, 0.58, 0.40) : vec3(0.14, 0.42, 0.30)) * ptrGlow * 0.14;
-        gl_FragColor = vec4(col, 1.0);
-        return;
-      }
-
-      // Top-left pixel coordinates matching CSS layout
       vec2 localPx = vec2(vUv.x * uSize.x, (1.0 - vUv.y) * uSize.y);
       vec2 halfSize = uSize * 0.5;
       vec2 p = localPx - halfSize;
       float r = clamp(uRadius, 4.0, min(halfSize.x, halfSize.y));
 
-      float dist = sdGlass(p, halfSize, r);
+      float dist = sdRoundBox(p, halfSize, r);
       float mask = 1.0 - smoothstep(-0.8, 1.2, dist);
       if (mask <= 0.001) discard;
 
       float depth = max(0.0, -dist);
-      float bezel = min(24.0, min(halfSize.x, halfSize.y) * 0.46);
+      float bezel = min(20.0, min(halfSize.x, halfSize.y) * 0.56);
       float tBevel = clamp(1.0 - depth / max(bezel, 1.0), 0.0, 1.0);
 
-      // Physical meniscus curvature: steep convex curve along rim, subtle polished lens dome inside
+      // Thick convex glass meniscus around the bar perimeter
       vec2 n2d = calcNormal2D(p, halfSize, r);
-      float rimSlope = pow(sin(tBevel * 1.5707963), 1.35) * 0.94;
-      vec2 dome = (p / max(halfSize, vec2(1.0))) * 0.085;
+      float rimSlope = pow(sin(tBevel * 1.5707963), 1.32) * 0.95;
+      vec2 dome = (p / max(halfSize, vec2(1.0))) * 0.065;
       vec2 xySlope = n2d * rimSlope + dome * (1.0 - tBevel * 0.65);
 
-      // Optional liquid-drop metaball meniscus around the active tab pill
+      // Liquid-drop metaball meniscus on the active navigation pill
       float pillLip = 0.0;
       float pillCore = 0.0;
       if (uPillActive > 0.5) {
         vec2 pp = localPx - uPill.xy;
-        vec2 pb = uPill.zw * vec2(1.0 + uPillStretch * 0.14, 1.0 - uPillStretch * 0.07);
-        float pr = max(4.0, min(pb.x, pb.y) * 0.72);
+        vec2 pb = uPill.zw * vec2(1.0 + uPillStretch * 0.16, 1.0 - uPillStretch * 0.08);
+        float pr = max(6.0, min(pb.x, pb.y) * 0.78);
         float pDist = sdRoundBox(pp, pb, pr);
         float pDepth = max(0.0, -pDist);
-        float pBezel = min(14.0, min(pb.x, pb.y) * 0.58);
+        float pBezel = min(13.0, min(pb.x, pb.y) * 0.58);
         float pt = clamp(1.0 - pDepth / max(pBezel, 1.0), 0.0, 1.0);
         if (pDist < 3.0) {
           vec2 pn = calcNormal2D(pp, pb, pr);
           float pMask = 1.0 - smoothstep(-1.5, 2.5, pDist);
-          xySlope += pn * pow(sin(pt * 1.5707963), 1.35) * 0.60 * pMask;
-          pillLip = pow(pt, 1.65) * pMask;
-          pillCore = pMask * (1.0 - pt * 0.25);
+          xySlope += pn * pow(sin(pt * 1.5707963), 1.35) * 0.64 * pMask;
+          pillLip = pow(pt, 1.6) * pMask;
+          pillCore = pMask * (1.0 - pt * 0.22);
         }
       }
 
-      vec3 normal = normalize(vec3(xySlope.x, -xySlope.y, 0.52));
+      vec3 normal = normalize(vec3(xySlope.x, -xySlope.y, 0.50));
       vec3 viewDir = vec3(0.0, 0.0, 1.0);
 
-      // Snell's Law refraction with R/G/B chromatic dispersion (prism effect)
+      // Physical Snell refraction + R/G/B chromatic dispersion
       vec3 incident = vec3(0.0, 0.0, -1.0);
       vec3 refR = refract(incident, normal, 1.0 / 1.43);
       vec3 refG = refract(incident, normal, 1.0 / 1.52);
-      vec3 refB = refract(incident, normal, 1.0 / 1.63);
+      vec3 refB = refract(incident, normal, 1.0 / 1.64);
 
       vec2 baseScreenUv = (uRect.xy + localPx) / max(uViewport, vec2(1.0));
-      float refractScale = mix(0.028, 0.095, clamp(tBevel + pillLip * 0.75, 0.0, 1.0));
+      float refractScale = mix(0.025, 0.105, clamp(tBevel + pillLip * 0.8, 0.0, 1.0));
       vec2 uvR = baseScreenUv + refR.xy * refractScale * 1.24;
       vec2 uvG = baseScreenUv + refG.xy * refractScale * 1.00;
       vec2 uvB = baseScreenUv + refB.xy * refractScale * 0.76;
 
-      float blurAmt = mix(5.0, 1.0, tBevel);
-      float chR = sampleBackdrop(uvR, blurAmt).r;
-      float chG = sampleBackdrop(uvG, blurAmt).g;
-      float chB = sampleBackdrop(uvB, blurAmt).b;
-      vec3 refracted = vec3(chR, chG, chB);
+      float blurAmt = mix(4.2, 0.9, tBevel);
+      vec3 refracted = vec3(
+        sampleScene(uvR, blurAmt).r,
+        sampleScene(uvG, blurAmt).g,
+        sampleScene(uvB, blurAmt).b
+      );
 
-      // Slight vibrancy boost inside crystal glass
       float luma = dot(refracted, vec3(0.299, 0.587, 0.114));
-      refracted = mix(vec3(luma), refracted, 1.45);
+      refracted = mix(vec3(luma), refracted, 1.42);
 
-      // Schlick Fresnel + Dual Specular Glints (fixed sky light + interactive pointer light)
+      // Schlick Fresnel + Dual Specular Glints
       float cosTheta = clamp(dot(normal, viewDir), 0.0, 1.0);
       float fresnel = 0.06 + 0.94 * pow(1.0 - cosTheta, 3.0);
 
-      vec3 keyLight = normalize(vec3(-0.45, 0.65, 0.62));
-      vec3 halfKey = normalize(keyLight + viewDir);
-      float specKey = pow(max(dot(normal, halfKey), 0.0), 38.0);
+      vec3 keyLight = normalize(vec3(-0.42, 0.68, 0.60));
+      float specKey = pow(max(dot(normal, normalize(keyLight + viewDir)), 0.0), 40.0);
 
-      vec2 ptrVec = (vec2(uPointer.x, 1.0 - uPointer.y) - vUv);
-      vec3 ptrLight = normalize(vec3(ptrVec * 2.2, 0.58));
-      vec3 halfPtr = normalize(ptrLight + viewDir);
-      float specPtr = pow(max(dot(normal, halfPtr), 0.0), 26.0) * exp(-length(ptrVec) * 1.8);
+      vec2 ptrVec = vec2(uPointer.x, 1.0 - uPointer.y) - vUv;
+      vec3 ptrLight = normalize(vec3(ptrVec * 2.1, 0.58));
+      float specPtr = pow(max(dot(normal, normalize(ptrLight + viewDir)), 0.0), 26.0) * exp(-length(ptrVec) * 2.0);
 
-      // Subtle chromatic rim tint (emerald + crisp ice glass)
       vec3 tintRim = uDark > 0.5
-        ? mix(vec3(0.55, 1.0, 0.85), vec3(0.75, 0.90, 1.0), 0.5 + 0.5 * n2d.x)
+        ? mix(vec3(0.55, 1.0, 0.85), vec3(0.76, 0.91, 1.0), 0.5 + 0.5 * n2d.x)
         : vec3(1.0);
 
-      // Inner caustic sheen tracking pointer
-      float caustic = exp(-length(ptrVec) * 2.35) * (uDark > 0.5 ? 0.12 : 0.28);
+      float caustic = exp(-length(ptrVec) * 2.4) * (uDark > 0.5 ? 0.11 : 0.25);
 
-      // Glass interior tint & edge bevel brightness
       vec3 glassColor = refracted;
       if (uDark > 0.5) {
-        glassColor *= 0.94;
-        glassColor += vec3(0.08, 0.12, 0.10) * 0.25;
+        glassColor *= 0.92;
+        glassColor += vec3(0.07, 0.11, 0.09) * 0.24;
       } else {
-        glassColor = mix(glassColor, vec3(0.97, 0.99, 0.98), 0.22);
+        glassColor = mix(glassColor, vec3(0.97, 0.99, 0.98), 0.28);
       }
 
-      // Highlight the curved perimeter lip and liquid tabbar drop
-      float rimGlow = fresnel * (uDark > 0.5 ? 0.48 : 0.74) * smoothstep(0.0, 0.85, tBevel);
-      glassColor += tintRim * (rimGlow + specKey * (uDark > 0.5 ? 0.54 : 0.78) + specPtr * 0.58);
-      glassColor += vec3(0.28, 0.85, 0.58) * (caustic + pillLip * 0.42 + pillCore * 0.10);
+      float rimGlow = fresnel * (uDark > 0.5 ? 0.46 : 0.72) * smoothstep(0.0, 0.85, tBevel);
+      glassColor += tintRim * (rimGlow + specKey * (uDark > 0.5 ? 0.52 : 0.76) + specPtr * 0.54);
+      glassColor += vec3(0.26, 0.84, 0.58) * (caustic + pillLip * 0.44 + pillCore * 0.11);
 
-      // Hairline outer specular lip (<1.5px inside border)
-      float borderLine = 1.0 - smoothstep(0.3, 1.8, depth);
+      float borderLine = 1.0 - smoothstep(0.3, 1.7, depth);
       float directionalBorder = 0.45 + 0.55 * clamp(dot(normalize(vec2(-0.5, -0.8)), n2d) * 0.5 + 0.5, 0.0, 1.0);
-      glassColor += tintRim * borderLine * directionalBorder * (uDark > 0.5 ? 0.45 : 0.85);
+      glassColor += tintRim * borderLine * directionalBorder * (uDark > 0.5 ? 0.46 : 0.84);
 
-      // Blend opacity: rich optical refraction & specular at the curved bezel,
-      // crisp optical translucency in the center so DOM content scrolling behind passes clearly!
-      float coreAlpha = uIsFloating > 0.5 ? (uDark > 0.5 ? 0.30 : 0.34) : (uDark > 0.5 ? 0.22 : 0.26);
+      float coreAlpha = uDark > 0.5 ? 0.28 : 0.34;
       float bevelAlpha = mix(coreAlpha, 0.92, pow(tBevel, 1.45));
-      float finalAlpha = clamp(max(bevelAlpha, clamp(borderLine * 0.85 + specPtr * 0.6 + pillLip * 0.75, 0.0, 0.96)), 0.0, 1.0);
+      float finalAlpha = clamp(max(bevelAlpha, clamp(borderLine * 0.86 + specPtr * 0.6 + pillLip * 0.78, 0.0, 0.96)), 0.0, 1.0);
 
       gl_FragColor = vec4(glassColor * finalAlpha, finalAlpha * mask);
     }
@@ -269,9 +206,8 @@ const LG = (() => {
     gl.shaderSource(sh, src);
     gl.compileShader(sh);
     if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
-      const msg = gl.getShaderInfoLog(sh) || 'shader compile failed';
-      lastGlError = msg;
-      console.warn('[nutriscan-lg] shader compile error:', msg);
+      lastGlError = gl.getShaderInfoLog(sh) || 'shader compile failed';
+      console.warn('[nutriscan-lg] shader compile error:', lastGlError);
       gl.deleteShader(sh);
       return null;
     }
@@ -290,124 +226,21 @@ const LG = (() => {
     gl.deleteShader(vs);
     gl.deleteShader(fs);
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-      const msg = gl.getProgramInfoLog(prog) || 'program link failed';
-      lastGlError = msg;
-      console.warn('[nutriscan-lg] program link error:', msg);
+      lastGlError = gl.getProgramInfoLog(prog) || 'program link failed';
+      console.warn('[nutriscan-lg] program link error:', lastGlError);
       gl.deleteProgram(prog);
       return null;
     }
     return prog;
   }
 
-  function createQuadBuffer(gl) {
-    const buf = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-    gl.enableVertexAttribArray(0);
-    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-    return buf;
-  }
-
-  /* ── 1. Fullscreen Live WebGL Aurora Background ──────────── */
-  const AuroraGL = {
-    canvas: null,
-    ctx: null,
-    active: false,
-    raf: 0,
-    startTime: performance.now(),
-    pointerX: 0.25,
-    pointerY: 0.22,
-    scrollNorm: 0,
-    lastPaint: 0,
-
-    init() {
-      const host = document.querySelector('.aurora');
-      if (!host) { document.documentElement.dataset.lgAuroraFail = 'no-host'; return false; }
-      if (this.canvas) return true;
-      if (prefersForcedColors()) { document.documentElement.dataset.lgAuroraFail = 'forced-colors'; return false; }
-      if (!SharedWebGL.init() || !SharedWebGL.prog) { document.documentElement.dataset.lgAuroraFail = 'no-prog'; return false; }
-      delete document.documentElement.dataset.lgAuroraFail;
-
-      const cv = document.createElement('canvas');
-      cv.id = 'lg-aurora-gl';
-      cv.setAttribute('aria-hidden', 'true');
-      Object.assign(cv.style, {
-        position: 'absolute',
-        inset: '0',
-        width: '100%',
-        height: '100%',
-        pointerEvents: 'none',
-        display: 'block',
-      });
-
-      const ctx = cv.getContext('2d');
-      if (!ctx) { document.documentElement.dataset.lgAuroraFail = 'no-2d-ctx'; return false; }
-
-      this.canvas = cv;
-      this.ctx = ctx;
-      this.active = true;
-
-      host.innerHTML = '';
-      host.appendChild(cv);
-      this.resize();
-      this.draw(performance.now(), true);
-      this.startLoop();
-      return true;
-    },
-
-    resize() {
-      if (!this.canvas) return;
-      const w = Math.max(160, Math.round(window.innerWidth * 0.42));
-      const h = Math.max(160, Math.round(window.innerHeight * 0.42));
-      if (this.canvas.width !== w || this.canvas.height !== h) {
-        this.canvas.width = w;
-        this.canvas.height = h;
-      }
-    },
-
-    draw(now, force = false) {
-      if (!this.active || !this.canvas || !this.ctx) return;
-      if (!force && now - this.lastPaint < 34) return;
-      this.lastPaint = now;
-
-      const t = prefersRM() ? 1.5 : (now - this.startTime) * 0.001;
-      SharedWebGL.renderAurora(this.canvas, this.ctx, {
-        w: this.canvas.width,
-        h: this.canvas.height,
-        timeSec: t,
-        dark: isDarkMode() ? 1.0 : 0.0,
-        scroll: this.scrollNorm,
-        ptrX: this.pointerX,
-        ptrY: this.pointerY,
-      });
-    },
-
-    startLoop() {
-      if (this.raf || prefersRM()) return;
-      const tick = (now) => {
-        this.raf = 0;
-        if (document.visibilityState === 'visible') {
-          this.draw(now, false);
-          this.raf = requestAnimationFrame(tick);
-        }
-      };
-      this.raf = requestAnimationFrame(tick);
-    },
-
-    stopLoop() {
-      if (this.raf) {
-        cancelAnimationFrame(this.raf);
-        this.raf = 0;
-      }
-    },
-  };
-
-  /* ── 2. Lightweight DOM Scene Rasterizer (Feeds `uSceneTex`) ── */
+  /* ── On-demand DOM Scene Sampler for .tabbar Backdrop ─────── */
   const SceneSampler = {
     canvas: document.createElement('canvas'),
     ctx: null,
     dirty: true,
     lastCapture: 0,
+    scale: 0.28,
 
     init() {
       this.ctx = this.canvas.getContext('2d', { alpha: false });
@@ -417,17 +250,16 @@ const LG = (() => {
     resize() {
       const vw = Math.max(320, window.innerWidth || 390);
       const vh = Math.max(480, window.innerHeight || 844);
-      const scale = Math.min(0.32, 360 / vw);
-      this.canvas.width = Math.max(120, Math.round(vw * scale));
-      this.canvas.height = Math.max(180, Math.round(vh * scale));
-      this.scale = scale;
+      this.scale = Math.min(0.28, 320 / vw);
+      this.canvas.width = Math.max(100, Math.round(vw * this.scale));
+      this.canvas.height = Math.max(150, Math.round(vh * this.scale));
       this.dirty = true;
     },
 
     capture() {
       if (!this.ctx) this.init();
       const now = performance.now();
-      if (!this.dirty && now - this.lastCapture < 60) return false;
+      if (!this.dirty && now - this.lastCapture < 64) return false;
       this.dirty = false;
       this.lastCapture = now;
 
@@ -440,12 +272,11 @@ const LG = (() => {
       ctx.fillStyle = dark ? '#0E1110' : '#F4F6F5';
       ctx.fillRect(0, 0, W, H);
 
-      // Paint visible content containers & accents behind floating glass chrome
-      const blocks = document.querySelectorAll('.hero, .card, .btn-primary, .macro, .meal-row, .ring, .scan-cta, .view.active h1');
+      const blocks = document.querySelectorAll('.hero, .card, .btn-primary, .macro, .meal-row, .ring, .scan-cta, .empty-card');
       for (const el of blocks) {
         if (el.closest('[hidden]') || el.offsetParent === null) continue;
         const r = el.getBoundingClientRect();
-        if (r.width <= 0 || r.height <= 0 || r.bottom < 0 || r.top > window.innerHeight) continue;
+        if (r.width <= 0 || r.height <= 0 || r.bottom < window.innerHeight - 170 || r.top > window.innerHeight) continue;
 
         const x = r.left * s;
         const y = r.top * s;
@@ -461,13 +292,10 @@ const LG = (() => {
           ctx.beginPath();
           ctx.arc(x + w * 0.5, y + h * 0.5, Math.min(w, h) * 0.4, 0, Math.PI * 1.45);
           ctx.stroke();
-        } else if (el.tagName === 'H1') {
-          ctx.fillStyle = dark ? 'rgba(236, 234, 227, 0.28)' : 'rgba(24, 29, 26, 0.25)';
-          ctx.fillRect(x, y, w * 0.72, Math.max(4, h * 0.65));
         } else {
-          ctx.fillStyle = dark ? 'rgba(29, 36, 33, 0.92)' : 'rgba(255, 255, 255, 0.92)';
+          ctx.fillStyle = dark ? 'rgba(28, 36, 33, 0.92)' : 'rgba(255, 255, 255, 0.92)';
           ctx.fillRect(x, y, w, h);
-          ctx.strokeStyle = dark ? 'rgba(56, 178, 122, 0.22)' : 'rgba(18, 94, 60, 0.18)';
+          ctx.strokeStyle = dark ? 'rgba(56, 178, 122, 0.25)' : 'rgba(18, 94, 60, 0.2)';
           ctx.lineWidth = 1;
           ctx.strokeRect(x, y, w, h);
         }
@@ -476,11 +304,12 @@ const LG = (() => {
     },
   };
 
-  /* ── 3. Shared Offscreen WebGL Glass Lens Renderer ────────── */
+  /* ── Shared Offscreen WebGL2 Renderer (with clean dispose) ─ */
   const SharedWebGL = {
     canvas: null,
     gl: null,
     prog: null,
+    buf: null,
     sceneTex: null,
     uniforms: null,
     failed: false,
@@ -502,7 +331,12 @@ const LG = (() => {
         document.documentElement.dataset.lgStatus = `glass-shader-err:${lastGlError.slice(0, 80)}`;
         return false;
       }
-      createQuadBuffer(gl);
+
+      const buf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 
       const tex = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -514,6 +348,7 @@ const LG = (() => {
       this.canvas = cv;
       this.gl = gl;
       this.prog = prog;
+      this.buf = buf;
       this.sceneTex = tex;
       this.uniforms = {
         size: gl.getUniformLocation(prog, 'uSize'),
@@ -523,8 +358,6 @@ const LG = (() => {
         time: gl.getUniformLocation(prog, 'uTime'),
         dark: gl.getUniformLocation(prog, 'uDark'),
         scroll: gl.getUniformLocation(prog, 'uScroll'),
-        isFloating: gl.getUniformLocation(prog, 'uIsFloating'),
-        onlyAurora: gl.getUniformLocation(prog, 'uOnlyAurora'),
         pointer: gl.getUniformLocation(prog, 'uPointer'),
         pill: gl.getUniformLocation(prog, 'uPill'),
         pillActive: gl.getUniformLocation(prog, 'uPillActive'),
@@ -535,41 +368,27 @@ const LG = (() => {
       return true;
     },
 
-    renderAurora(targetCanvas, targetCtx, params) {
-      if (!this.gl || !this.prog || !this.uniforms) return false;
-      const { w, h, timeSec, dark, scroll, ptrX, ptrY } = params;
-      if (w <= 0 || h <= 0) return false;
-      if (this.canvas.width !== w || this.canvas.height !== h) {
-        this.canvas.width = w;
-        this.canvas.height = h;
-      }
+    dispose() {
       const gl = this.gl;
-      gl.viewport(0, 0, w, h);
-      gl.useProgram(this.prog);
-      gl.uniform1f(this.uniforms.onlyAurora, 1.0);
-      gl.uniform1f(this.uniforms.time, timeSec);
-      gl.uniform1f(this.uniforms.dark, dark);
-      gl.uniform1f(this.uniforms.scroll, scroll);
-      gl.uniform2f(this.uniforms.pointer, ptrX, ptrY);
-      gl.uniform1f(this.uniforms.hasSceneTex, 0.0);
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-      targetCtx.drawImage(this.canvas, 0, 0, w, h, 0, 0, w, h);
-      return true;
+      if (!gl) return;
+      try {
+        if (this.sceneTex) gl.deleteTexture(this.sceneTex);
+        if (this.buf) gl.deleteBuffer(this.buf);
+        if (this.prog) gl.deleteProgram(this.prog);
+        gl.getExtension('WEBGL_lose_context')?.loseContext();
+      } catch { /* ignore */ }
+      this.gl = null;
+      this.prog = null;
+      this.buf = null;
+      this.sceneTex = null;
+      this.uniforms = null;
+      this.canvas = null;
+      this.failed = false;
     },
 
-    uploadSceneIfDirty() {
-      if (!this.gl || !this.sceneTex) return;
-      if (SceneSampler.capture()) {
-        const gl = this.gl;
-        gl.activeTexture(gl.TEXTURE0);
-        gl.bindTexture(gl.TEXTURE_2D, this.sceneTex);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, SceneSampler.canvas);
-      }
-    },
-
-    renderLens(targetCanvas, targetCtx, params) {
+    renderLens(targetCtx, params) {
       if (!this.init()) return false;
-      const { cw, ch, W, H, rect, radius, isFloating, ptrX, ptrY, pill, pillActive, pillStretch, timeSec } = params;
+      const { cw, ch, W, H, rect, radius, ptrX, ptrY, pill, pillActive, pillStretch, timeSec, scrollNorm } = params;
       if (cw <= 0 || ch <= 0) return false;
 
       if (this.canvas.width !== cw || this.canvas.height !== ch) {
@@ -578,7 +397,11 @@ const LG = (() => {
       }
 
       const gl = this.gl;
-      this.uploadSceneIfDirty();
+      if (SceneSampler.capture()) {
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, this.sceneTex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, SceneSampler.canvas);
+      }
 
       gl.viewport(0, 0, cw, ch);
       gl.clearColor(0, 0, 0, 0);
@@ -596,9 +419,7 @@ const LG = (() => {
       gl.uniform1f(this.uniforms.radius, radius);
       gl.uniform1f(this.uniforms.time, timeSec);
       gl.uniform1f(this.uniforms.dark, isDarkMode() ? 1.0 : 0.0);
-      gl.uniform1f(this.uniforms.scroll, AuroraGL.scrollNorm);
-      gl.uniform1f(this.uniforms.isFloating, isFloating ? 1.0 : 0.0);
-      gl.uniform1f(this.uniforms.onlyAurora, 0.0);
+      gl.uniform1f(this.uniforms.scroll, scrollNorm);
       gl.uniform2f(this.uniforms.pointer, ptrX, ptrY);
       gl.uniform4f(this.uniforms.pill, pill.cx, pill.cy, pill.hw, pill.hh);
       gl.uniform1f(this.uniforms.pillActive, pillActive ? 1.0 : 0.0);
@@ -628,7 +449,7 @@ const LG = (() => {
     }
   }
 
-  /* ── 4. Per-Surface Lens Overlay ─────────────────────────── */
+  /* ── Tab Bar Optical Glass Lens ──────────────────────────── */
   class GlassLens {
     constructor(el) {
       this.el = el;
@@ -641,9 +462,8 @@ const LG = (() => {
       this.pillCx = 0;
       this.pillTargetCx = 0;
       this.pillStretch = 0;
-      this.w = 0;
-      this.h = 0;
-      this.br = 20;
+      this.scrollNorm = 0;
+      this.startTime = performance.now();
 
       Object.assign(this.canvas.style, {
         position: 'absolute',
@@ -657,15 +477,8 @@ const LG = (() => {
       this.canvas.className = 'lg-gl-canvas';
       this.canvas.setAttribute('aria-hidden', 'true');
 
-      const pos = getComputedStyle(this.el).position;
-      if (pos === 'static') this.el.style.position = 'relative';
-
       this.el.insertBefore(this.canvas, this.el.firstChild);
       this.scheduleDraw();
-    }
-
-    isFloatingChrome() {
-      return this.el.matches('.tabbar, .modal-sheet, .chat-panel, .scan-cta, .ob-panel');
     }
 
     setPointer(clientX, clientY) {
@@ -685,7 +498,7 @@ const LG = (() => {
     }
 
     scheduleDraw() {
-      if (!this.alive || this.raf) return;
+      if (!this.alive || this.raf || !enabled) return;
       this.raf = requestAnimationFrame(() => {
         this.raf = 0;
         this.draw();
@@ -699,109 +512,71 @@ const LG = (() => {
       ctx.clearRect(0, 0, W, H);
       const dark = isDarkMode();
       ctx.save();
-      roundRectPath(ctx, 0, 0, W, H, br);
-      ctx.clip();
-
-      const rimH = Math.min(20, H * 0.22);
-      const topSpec = ctx.createLinearGradient(0, 0, 0, rimH);
-      topSpec.addColorStop(0, dark ? 'rgba(255, 255, 255, 0.20)' : 'rgba(255, 255, 255, 0.72)');
-      topSpec.addColorStop(1, 'rgba(255, 255, 255, 0)');
-      ctx.fillStyle = topSpec;
-      ctx.fillRect(0, 0, W, rimH);
-
-      const lx = this.lgX * W;
-      const ly = this.lgY * H;
-      const g = ctx.createRadialGradient(lx, ly, 0, lx, ly, Math.max(W, H) * 0.6);
-      g.addColorStop(0, dark ? 'rgba(130, 255, 215, 0.12)' : 'rgba(255, 255, 255, 0.35)');
-      g.addColorStop(1, 'rgba(255, 255, 255, 0)');
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, W, H);
-
-      const borderGrad = ctx.createLinearGradient(0, 0, W, H);
-      borderGrad.addColorStop(0, dark ? 'rgba(255, 255, 255, 0.50)' : 'rgba(255, 255, 255, 0.96)');
-      borderGrad.addColorStop(0.5, dark ? 'rgba(110, 240, 195, 0.22)' : 'rgba(255, 255, 255, 0.48)');
-      borderGrad.addColorStop(1, dark ? 'rgba(255, 255, 255, 0.30)' : 'rgba(255, 255, 255, 0.85)');
       roundRectPath(ctx, 0.75, 0.75, Math.max(0, W - 1.5), Math.max(0, H - 1.5), Math.max(0, br - 0.75));
-      ctx.lineWidth = 1.5;
-      ctx.strokeStyle = borderGrad;
+      ctx.lineWidth = 1.4;
+      ctx.strokeStyle = dark ? 'rgba(255, 255, 255, 0.32)' : 'rgba(255, 255, 255, 0.88)';
       ctx.stroke();
       ctx.restore();
     }
 
     draw() {
-      if (!this.alive || prefersForcedColors()) {
-        if (this.ctx && this.canvas.width) {
-          this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-        }
-        return;
-      }
+      if (!this.alive || !enabled || prefersForcedColors()) return;
       const r = this.el.getBoundingClientRect();
       if (!r.width || !r.height) return;
-      if (this.el.classList.contains('topbar') && !this.el.classList.contains('is-scrolled')) {
-        if (this.ctx && this.canvas.width) this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-        return;
-      }
 
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const W = Math.round(r.width);
       const H = Math.round(r.height);
       const cw = Math.max(2, Math.round(W * dpr));
       const ch = Math.max(2, Math.round(H * dpr));
-      this.w = W;
-      this.h = H;
 
       if (this.canvas.width !== cw || this.canvas.height !== ch) {
         this.canvas.width = cw;
         this.canvas.height = ch;
       }
 
-      const cs = getComputedStyle(this.el);
-      const br = parseFloat(cs.borderTopLeftRadius) || 20;
-      this.br = br;
+      const br = parseFloat(getComputedStyle(this.el).borderTopLeftRadius) || 20;
 
-      // Liquid-drop indicator tracking for .tabbar
       let pillActive = false;
       const pill = { cx: W * 0.5, cy: H * 0.5, hw: 40, hh: 20 };
-      if (this.el.classList.contains('tabbar')) {
-        const ind = this.el.querySelector('.tab-indicator');
-        if (ind) {
-          const ir = ind.getBoundingClientRect();
-          if (ir.width > 0 && ir.height > 0) {
-            pillActive = true;
-            this.pillTargetCx = ir.left - r.left + ir.width * 0.5;
-            if (!this.pillCx) this.pillCx = this.pillTargetCx;
-            const delta = this.pillTargetCx - this.pillCx;
-            this.pillCx += delta * 0.34;
-            this.pillStretch = Math.min(1, Math.abs(delta) / 28);
-            pill.cx = this.pillCx;
-            pill.cy = ir.top - r.top + ir.height * 0.5;
-            pill.hw = ir.width * 0.5;
-            pill.hh = ir.height * 0.5;
-            if (Math.abs(delta) > 0.6 && !prefersRM()) {
-              this.scheduleDraw();
-            } else {
-              this.pillCx = this.pillTargetCx;
-              this.pillStretch = 0;
-            }
+      const ind = this.el.querySelector('.tab-indicator');
+      if (ind) {
+        const ir = ind.getBoundingClientRect();
+        if (ir.width > 0 && ir.height > 0) {
+          pillActive = true;
+          this.pillTargetCx = ir.left - r.left + ir.width * 0.5;
+          if (!this.pillCx) this.pillCx = this.pillTargetCx;
+          const delta = this.pillTargetCx - this.pillCx;
+          this.pillCx += delta * 0.34;
+          this.pillStretch = Math.min(1, Math.abs(delta) / 26);
+          pill.cx = this.pillCx;
+          pill.cy = ir.top - r.top + ir.height * 0.5;
+          pill.hw = ir.width * 0.5;
+          pill.hh = ir.height * 0.5;
+          if (Math.abs(delta) > 0.6 && !prefersRM()) {
+            this.scheduleDraw();
+          } else {
+            this.pillCx = this.pillTargetCx;
+            this.pillStretch = 0;
           }
         }
       }
 
-      const timeSec = prefersRM() ? 1.5 : (performance.now() - AuroraGL.startTime) * 0.001;
-      const ok = SharedWebGL.renderLens(this.canvas, this.ctx, {
+      const timeSec = prefersRM() ? 1.5 : (performance.now() - this.startTime) * 0.001;
+      const ok = SharedWebGL.renderLens(this.ctx, {
         cw,
         ch,
         W,
         H,
         rect: r,
         radius: br,
-        isFloating: this.isFloatingChrome(),
         ptrX: this.lgX,
         ptrY: this.lgY,
         pill,
         pillActive,
         pillStretch: this.pillStretch,
         timeSec,
+        scrollNorm: this.scrollNorm,
       });
 
       if (!ok) this.drawFallback2D(W, H, br);
@@ -814,12 +589,13 @@ const LG = (() => {
     }
   }
 
-  /* ── 5. Registry, Events & Public API ────────────────────── */
+  /* ── Registry, Toggle Control & Events ───────────────────── */
   const lenses = new WeakMap();
   const activeEls = new Set();
 
   const ro = typeof ResizeObserver !== 'undefined'
     ? new ResizeObserver((entries) => {
+        if (!enabled) return;
         SceneSampler.dirty = true;
         for (const entry of entries) {
           lenses.get(entry.target)?.onResize();
@@ -828,7 +604,7 @@ const LG = (() => {
     : null;
 
   function mount(el) {
-    if (!el || lenses.has(el) || prefersForcedColors()) return;
+    if (!enabled || !el || lenses.has(el) || prefersForcedColors()) return;
     const lens = new GlassLens(el);
     lenses.set(el, lens);
     activeEls.add(el);
@@ -844,9 +620,18 @@ const LG = (() => {
     ro?.unobserve(el);
   }
 
+  function unmountAll() {
+    for (const el of [...activeEls]) unmount(el);
+  }
+
+  function mountAll() {
+    if (!enabled || prefersForcedColors()) return;
+    for (const el of document.querySelectorAll(SELECTOR)) mount(el);
+  }
+
   function refreshAll() {
+    if (!enabled) return;
     SceneSampler.dirty = true;
-    AuroraGL.draw(performance.now(), true);
     for (const el of activeEls) {
       if (!document.contains(el)) {
         unmount(el);
@@ -856,26 +641,43 @@ const LG = (() => {
     }
   }
 
-  function mountAll() {
-    if (prefersForcedColors()) return;
-    for (const el of document.querySelectorAll(SELECTOR)) {
-      mount(el);
+  function applyEnabledState(nextEnabled) {
+    enabled = Boolean(nextEnabled);
+    try { localStorage.setItem(STORAGE_KEY, enabled ? 'on' : 'off'); } catch { /* ignore */ }
+    document.documentElement.dataset.liquidGlass = enabled ? 'on' : 'off';
+
+    if (!enabled || prefersForcedColors()) {
+      unmountAll();
+      SharedWebGL.dispose();
+      document.documentElement.dataset.lgStatus = prefersForcedColors() ? 'forced-colors' : 'disabled';
+      return false;
     }
+
+    const glassOk = SharedWebGL.init();
+    if (glassOk) {
+      const isGl2 = typeof WebGL2RenderingContext !== 'undefined' && SharedWebGL.gl instanceof WebGL2RenderingContext;
+      document.documentElement.dataset.lgStatus = `${isGl2 ? 'webgl2' : 'webgl1'}-ok`;
+    } else if (!document.documentElement.dataset.lgStatus) {
+      document.documentElement.dataset.lgStatus = 'fallback-2d';
+    }
+    SceneSampler.dirty = true;
+    mountAll();
+    refreshAll();
+    return true;
   }
 
   let ptrRAF = 0;
   let lastPtr = null;
   document.addEventListener('pointermove', (e) => {
-    if (prefersRM() || prefersForcedColors()) return;
+    if (!enabled || prefersRM() || prefersForcedColors()) return;
+    // Only wake WebGL tabbar highlight when pointer nears the bottom navigation bar
+    if (e.clientY < window.innerHeight - 170) return;
     lastPtr = e;
     if (!ptrRAF) {
       ptrRAF = requestAnimationFrame(() => {
         ptrRAF = 0;
-        if (!lastPtr) return;
-        AuroraGL.pointerX = Math.max(0, Math.min(1, lastPtr.clientX / Math.max(1, window.innerWidth)));
-        AuroraGL.pointerY = Math.max(0, Math.min(1, lastPtr.clientY / Math.max(1, window.innerHeight)));
+        if (!lastPtr || !enabled) return;
         for (const el of activeEls) {
-          if (!el.offsetParent && getComputedStyle(el).position !== 'fixed') continue;
           lenses.get(el)?.setPointer(lastPtr.clientX, lastPtr.clientY);
         }
       });
@@ -884,16 +686,19 @@ const LG = (() => {
 
   let scrollRAF = 0;
   window.addEventListener('scroll', () => {
-    if (prefersForcedColors()) return;
+    if (!enabled || prefersForcedColors()) return;
     const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-    AuroraGL.scrollNorm = Math.min(1, Math.max(0, window.scrollY / maxScroll));
+    const norm = Math.min(1, Math.max(0, window.scrollY / maxScroll));
     SceneSampler.dirty = true;
     if (!scrollRAF) {
       scrollRAF = requestAnimationFrame(() => {
         scrollRAF = 0;
+        if (!enabled) return;
         for (const el of activeEls) {
-          if (el.offsetParent !== null || getComputedStyle(el).position === 'fixed') {
-            lenses.get(el)?.scheduleDraw();
+          const lens = lenses.get(el);
+          if (lens) {
+            lens.scrollNorm = norm;
+            lens.scheduleDraw();
           }
         }
       });
@@ -901,71 +706,27 @@ const LG = (() => {
   }, { passive: true });
 
   window.addEventListener('resize', () => {
-    AuroraGL.resize();
+    if (!enabled) return;
     SceneSampler.resize();
     refreshAll();
   }, { passive: true });
 
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') {
-      AuroraGL.startLoop();
-      refreshAll();
-    } else {
-      AuroraGL.stopLoop();
-    }
-  });
-
   const mo = new MutationObserver((muts) => {
-    let sceneChanged = false;
+    if (!enabled) return;
     for (const m of muts) {
-      if (m.type === 'attributes') {
-        const el = m.target;
-        if (m.attributeName === 'hidden' && !el.hidden) {
-          sceneChanged = true;
-          requestAnimationFrame(() => {
-            if (el.matches?.(SELECTOR)) lenses.get(el)?.onResize();
-            for (const c of el.querySelectorAll?.(SELECTOR) ?? []) lenses.get(c)?.onResize();
-          });
-        } else if (m.attributeName === 'data-index' && el.classList?.contains('tab-indicator')) {
-          const tb = el.closest('.tabbar');
-          if (tb) lenses.get(tb)?.scheduleDraw();
-        } else if (m.attributeName === 'class' && el.classList?.contains('topbar')) {
-          lenses.get(el)?.scheduleDraw();
-        }
-        continue;
-      }
-      sceneChanged = true;
-      for (const node of m.addedNodes) {
-        if (!(node instanceof HTMLElement)) continue;
-        if (node.matches?.(SELECTOR)) mount(node);
-        for (const child of node.querySelectorAll?.(SELECTOR) ?? []) mount(child);
-      }
-      for (const node of m.removedNodes) {
-        if (!(node instanceof HTMLElement)) continue;
-        if (node.matches?.(SELECTOR)) unmount(node);
-        for (const child of node.querySelectorAll?.(SELECTOR) ?? []) unmount(child);
+      if (m.type === 'attributes' && m.attributeName === 'data-index' && m.target.classList?.contains('tab-indicator')) {
+        const tb = m.target.closest('.tabbar');
+        if (tb) lenses.get(tb)?.scheduleDraw();
       }
     }
-    if (sceneChanged) SceneSampler.dirty = true;
   });
 
   function boot() {
-    if (prefersForcedColors()) return;
-    const glassOk = SharedWebGL.init();
-    const auroraOk = glassOk ? AuroraGL.init() : false;
-    if (glassOk) {
-      const isGl2 = typeof WebGL2RenderingContext !== 'undefined' && SharedWebGL.gl instanceof WebGL2RenderingContext;
-      document.documentElement.dataset.lgStatus = `${isGl2 ? 'webgl2' : 'webgl1'}-${auroraOk ? 'ok' : 'lens-only'}`;
-    } else if (!document.documentElement.dataset.lgStatus) {
-      document.documentElement.dataset.lgStatus = 'fallback-2d';
-    }
-    mountAll();
-
+    applyEnabledState(readEnabledPref());
     mo.observe(document.body, {
-      childList: true,
-      subtree: true,
       attributes: true,
-      attributeFilter: ['hidden', 'data-index', 'class'],
+      subtree: true,
+      attributeFilter: ['data-index'],
     });
     const themeObs = new MutationObserver(() => requestAnimationFrame(refreshAll));
     themeObs.observe(document.body, { attributes: true, attributeFilter: ['data-theme', 'data-mode'] });
@@ -983,13 +744,15 @@ const LG = (() => {
     mount,
     unmount,
     refreshAll,
+    isEnabled: () => enabled,
+    setEnabled: applyEnabledState,
     getStats: () => ({
-      engine: SharedWebGL.gl ? 'webgl' : 'canvas2d-fallback',
-      auroraWebGL: Boolean(AuroraGL.active && SharedWebGL.prog),
+      enabled,
+      engine: !enabled ? 'material-you' : (SharedWebGL.gl ? 'webgl' : 'canvas2d-fallback'),
       activeLenses: activeEls.size,
-      contextType: SharedWebGL.gl && typeof WebGL2RenderingContext !== 'undefined' && SharedWebGL.gl instanceof WebGL2RenderingContext
+      contextType: enabled && SharedWebGL.gl && typeof WebGL2RenderingContext !== 'undefined' && SharedWebGL.gl instanceof WebGL2RenderingContext
         ? 'webgl2'
-        : (SharedWebGL.gl ? 'webgl1' : 'none'),
+        : (enabled && SharedWebGL.gl ? 'webgl1' : 'none'),
     }),
   };
 

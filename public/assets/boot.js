@@ -5,18 +5,21 @@
 (function boot() {
   'use strict';
 
-  var BUILD = '7.6.5';
+  var BUILD = '7.7.0';
   var BUILD_KEY = 'nutriscan_build';
   var RESET_GUARD = 'nutriscan_reset_guard';
   var reloading = false;
 
-  // Apply saved language & RTL direction immediately before first paint.
+  // Apply saved language, RTL direction & Liquid Glass toggle immediately before first paint.
   try {
+    var root = document.documentElement;
     var savedLang = (localStorage.getItem('nutriscan_language') || '').toLowerCase();
     if (['es', 'en', 'fr', 'pt', 'ar'].indexOf(savedLang) !== -1) {
-      document.documentElement.lang = savedLang;
-      document.documentElement.dir = savedLang === 'ar' ? 'rtl' : 'ltr';
+      root.lang = savedLang;
+      root.dir = savedLang === 'ar' ? 'rtl' : 'ltr';
     }
+    var savedGlass = (localStorage.getItem('nutriscan_liquid_glass') || '').toLowerCase();
+    root.dataset.liquidGlass = (savedGlass === 'off' || savedGlass === '0' || savedGlass === 'false') ? 'off' : 'on';
   } catch (e) { /* private mode */ }
 
   function safeGet(storage, key) {

@@ -147,6 +147,7 @@ const state = {
   chatConversations: [],
   currentChatId: null,
   advancedMode: true,
+  liquidGlassMode: true,
   notifications: null,
   badges: [],
   routineProgress: {},
@@ -923,7 +924,7 @@ async function loadData() {
   const active = state.activeProfileId;
   const mk = (key) => `profile:${active}:${key}`;
 
-  const [meals, goals, profileName, languageMeta, bio, plan, routine, routineProgress, theme, favorites, wellness, fasting, notifications, advancedMode, badges] = await Promise.all([
+  const [meals, goals, profileName, languageMeta, bio, plan, routine, routineProgress, theme, favorites, wellness, fasting, notifications, advancedMode, liquidGlassMeta, badges] = await Promise.all([
     getAllMeals(),
     getMeta(mk('goals'), {}),
     getMeta(mk('profile'), ''),
@@ -938,6 +939,7 @@ async function loadData() {
     getMeta(mk('fasting'), null),
     getMeta(mk('notifications'), null),
     getMeta('advancedMode', true),
+    getMeta('liquidGlass', null),
     getMeta(mk('badges'), []),
   ]);
   state.meals = meals;
@@ -946,6 +948,17 @@ async function loadData() {
   state.fasting = fasting || null;
   state.notifications = notifications || null;
   state.advancedMode = Boolean(advancedMode);
+  let savedGlassLocal = '';
+  try { savedGlassLocal = (localStorage.getItem('nutriscan_liquid_glass') || '').toLowerCase(); } catch { /* ignore */ }
+  if (savedGlassLocal === 'off' || savedGlassLocal === '0' || savedGlassLocal === 'false') {
+    state.liquidGlassMode = false;
+  } else if (savedGlassLocal === 'on' || savedGlassLocal === '1' || savedGlassLocal === 'true') {
+    state.liquidGlassMode = true;
+  } else if (liquidGlassMeta === 'off' || liquidGlassMeta === false) {
+    state.liquidGlassMode = false;
+  } else {
+    state.liquidGlassMode = true;
+  }
   state.badges = Array.isArray(badges) ? badges : [];
 
   let resolvedGoals = goals;
@@ -2062,6 +2075,29 @@ async function setAdvancedMode(enabled) {
 
 window.applyAdvancedMode = applyAdvancedMode;
 window.setAdvancedMode = setAdvancedMode;
+
+function applyLiquidGlassMode() {
+  const show = state.liquidGlassMode !== false;
+  document.documentElement.dataset.liquidGlass = show ? 'on' : 'off';
+  if (window.NutriScanGlass && window.NutriScanGlass.isEnabled?.() !== show) {
+    window.NutriScanGlass.setEnabled?.(show);
+  }
+  for (const button of document.querySelectorAll('#glassModeChips [data-glassmode]')) {
+    button.classList.toggle('active', button.dataset.glassmode === (show ? 'on' : 'off'));
+  }
+}
+
+async function setLiquidGlassMode(enabled) {
+  state.liquidGlassMode = Boolean(enabled);
+  const val = state.liquidGlassMode ? 'on' : 'off';
+  try { localStorage.setItem('nutriscan_liquid_glass', val); } catch { /* ignore */ }
+  try { await setMeta('liquidGlass', val); } catch { /* ignore */ }
+  applyLiquidGlassMode();
+  flushStateToLocalMirror();
+}
+
+window.applyLiquidGlassMode = applyLiquidGlassMode;
+window.setLiquidGlassMode = setLiquidGlassMode;
 /* -- Streak & badges ---------------------------------------- */
 const BADGE_DEFS = [
   { id: 'first_meal', nameKey: 'badge_first_meal', icon: 'utensils', test: (s) => s.mealCount >= 1 },
@@ -3296,6 +3332,7 @@ function flushStateToLocalMirror() {
     cur.meta.language = state.language;
     cur.meta.theme = state.theme;
     cur.meta.advancedMode = state.advancedMode;
+    cur.meta.liquidGlass = state.liquidGlassMode ? 'on' : 'off';
     if (hasAnyUserSavedData()) cur.meta.onboarding_done = true;
     cur.meta[mk('goals')] = state.goals;
     if (state.profile) cur.meta[mk('profile')] = state.profile;
@@ -3334,6 +3371,8 @@ function recoverStateFromMirror() {
   state.badges = Array.isArray(m[mk('badges')]) ? m[mk('badges')] : [];
   state.weightHistory = Array.isArray(m[mk('weightHistory')]) ? m[mk('weightHistory')] : [];
   state.language = normalizeLang(m.language || getSavedLang() || 'es');
+  if (m.liquidGlass === 'off' || m.liquidGlass === false) state.liquidGlassMode = false;
+  else if (m.liquidGlass === 'on' || m.liquidGlass === true) state.liquidGlassMode = true;
   try {
     const localChat = safeJsonParse(localStorage.getItem(getChatStorageKey(active)) || '[]');
     if (Array.isArray(localChat)) {
@@ -3486,6 +3525,7 @@ async function init() {
     renderFastingStatus();
     settings.refreshStorage();
     applyAdvancedMode();
+    applyLiquidGlassMode();
     if (typeof scheduleNotifications === 'function') scheduleNotifications();
 
     const toggleBtn = $('#theme-toggle');
@@ -3508,6 +3548,7 @@ async function init() {
     console.error('[nutriscan] storage error', error);
     recoverStateFromMirror();
     syncLocalizedControls(state.language);
+    applyLiquidGlassMode();
     toast(t('storage_open_err', state.language, { msg: error.message }), 'error');
     renderHeader();
     renderHome();
