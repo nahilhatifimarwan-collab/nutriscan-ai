@@ -10,7 +10,9 @@
   --bg-main: #0E1110;
   --surface-solid: #161B19;
   --surface-elevated: #1D2421;
-  --surface-glass: rgba(22, 27, 25, 0.56);
+  --surface-card: rgba(22, 27, 25, 0.72);
+  --surface-glass: rgba(14, 20, 18, 0.28);
+  --glass-rim: rgba(255, 255, 255, 0.16);
 
   --ink: #ECEAE3;
   --muted: #9CA39E;
@@ -113,7 +115,9 @@
   --bg-main: #F4F6F5;
   --surface-solid: #E9EDEB;
   --surface-elevated: #FFFFFF;
-  --surface-glass: rgba(244, 246, 245, 0.78);
+  --surface-card: rgba(255, 255, 255, 0.74);
+  --surface-glass: rgba(246, 250, 248, 0.34);
+  --glass-rim: rgba(255, 255, 255, 0.68);
 
   --ink: #181D1A;
   --muted: #4E5651;
@@ -319,9 +323,16 @@ a {
 
 .topbar.is-scrolled {
   background: var(--surface-glass);
-  border-bottom-color: var(--hairline);
-  -webkit-backdrop-filter: blur(16px) saturate(160%);
-  backdrop-filter: blur(16px) saturate(160%);
+  border-radius: var(--r-md);
+  border-color: var(--glass-rim);
+  -webkit-backdrop-filter: blur(14px) saturate(185%);
+  backdrop-filter: blur(14px) saturate(185%);
+  overflow: hidden;
+}
+
+.topbar > :not(.lg-gl-canvas) {
+  position: relative;
+  z-index: 2;
 }
 
 .brand {
@@ -518,8 +529,10 @@ h3 {
   border-radius: var(--r-lg);
   padding: var(--s-5);
   margin-top: var(--s-4);
-  background: var(--surface-solid);
+  background: var(--surface-card);
   border: 1px solid var(--hairline);
+  -webkit-backdrop-filter: blur(14px) saturate(145%);
+  backdrop-filter: blur(14px) saturate(145%);
   box-shadow: var(--shadow-sm);
 }
 
@@ -538,10 +551,12 @@ h3 {
   line-height: 1.2;
 }
 
-/* Keep card glass flat & clean; reserve Liquid Glass optical distortion for floating chrome */
+/* Keep card glass crisp while reserving full WebGL optical refraction for floating chrome */
 .glass:not(.tabbar):not(.modal-sheet):not(.chat-panel):not(.scan-cta):not(.ob-panel) {
-  background: var(--surface-solid);
+  background: var(--surface-card);
   border: 1px solid var(--hairline);
+  -webkit-backdrop-filter: blur(14px) saturate(145%);
+  backdrop-filter: blur(14px) saturate(145%);
   box-shadow: var(--shadow-sm);
 }
 
@@ -550,11 +565,11 @@ h3 {
 .chat-panel,
 .scan-cta,
 .ob-panel {
-  border: 1px solid var(--hairline-strong);
+  border: 1px solid var(--glass-rim);
   background: var(--surface-glass);
-  -webkit-backdrop-filter: blur(14px) saturate(180%);
-  backdrop-filter: blur(14px) saturate(180%);
-  box-shadow: var(--shadow-lg);
+  -webkit-backdrop-filter: blur(14px) saturate(195%);
+  backdrop-filter: blur(14px) saturate(195%);
+  box-shadow: var(--shadow-lg), inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 
 .modal-sheet,
@@ -597,7 +612,9 @@ h3 {
   gap: clamp(18px, 4vw, 40px);
   padding: var(--s-5);
   border-radius: var(--r-lg);
-  background: var(--surface-solid);
+  background: var(--surface-card);
+  -webkit-backdrop-filter: blur(14px) saturate(145%);
+  backdrop-filter: blur(14px) saturate(145%);
   border: 1px solid var(--hairline);
 }
 
@@ -2633,8 +2650,9 @@ select.field {
   left: 6px;
   width: calc((100% - 12px) / 5);
   border-radius: var(--r-md);
-  background: var(--accent-soft);
-  border: 1px solid var(--accent);
+  background: rgba(56, 178, 122, 0.14);
+  border: 1px solid rgba(130, 255, 210, 0.34);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24);
   transition: transform 260ms var(--spring-gesture);
 }
 
@@ -2746,7 +2764,7 @@ select.field {
 .chat-messages { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
 .chat-bubble { padding: 10px 12px; border-radius: var(--r-sm); max-width: 88%; font-size: var(--t-small); line-height: 1.45; overflow-wrap: break-word; }
 .chat-bubble.user { align-self: flex-end; background: var(--accent-soft); color: var(--ink); }
-.chat-bubble.ai { align-self: flex-start; max-width: 94%; background: var(--surface-solid); color: var(--ink); }
+.chat-bubble.ai { align-self: flex-start; max-width: 94%; background: var(--surface-card); border: 1px solid var(--hairline); color: var(--ink); }
 .chat-input { flex-shrink: 0; display: flex; gap: 8px; padding: 10px; border-top: 1px solid var(--hairline); }
 
 /* ── Modals, Toast & Offline Banner ────────────────────────────────────── */
@@ -3442,10 +3460,13 @@ body.ob-open .chat-panel {
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  .tabbar, .modal-sheet, .chat-panel, .scan-cta, .ob-panel, .topbar.is-scrolled {
+  .tabbar, .modal-sheet, .chat-panel, .scan-cta, .ob-panel, .topbar.is-scrolled, .card, .hero, .glass {
     background: var(--surface-solid) !important;
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
+  }
+  .lg-gl-canvas, #lg-aurora-gl {
+    display: none !important;
   }
 }
 
