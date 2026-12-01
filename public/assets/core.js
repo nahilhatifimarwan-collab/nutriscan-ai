@@ -2,7 +2,7 @@
  * Shared helpers: formatting, nutrition math and import normalization.
  */
 
-export const VERSION = '7.5.2';
+export const VERSION = '7.5.6';
 export const VIEWS = ['home', 'scanner', 'history', 'coach', 'settings'];
 export const MEAL_TYPES = ['Desayuno', 'Comida', 'Merienda', 'Cena', 'Otro'];
 export const NUTRIENT_KEYS = [

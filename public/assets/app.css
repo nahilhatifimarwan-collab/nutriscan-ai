@@ -2680,7 +2680,7 @@ select.field {
   bottom: calc(156px + var(--safe-bottom));
   z-index: 120;
   width: min(400px, calc(100% - 40px));
-  max-height: min(560px, calc(100vh - 190px));
+  max-height: min(500px, calc(100dvh - 230px));
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -2699,16 +2699,17 @@ select.field {
 .chat-sidebar {
   flex-shrink: 0;
   width: 100%;
-  max-height: 110px;
-  border-bottom: 1px solid var(--hairline);
+  border-bottom: 1px solid var(--hairline-strong);
   display: flex;
   flex-direction: column;
-  overflow-y: auto;
+  overflow: hidden;
 }
 
 .chat-sidebar-head {
-  padding: 8px 12px;
+  flex-shrink: 0;
+  padding: 7px 12px;
   border-bottom: 1px solid var(--hairline);
+  background: var(--surface-elevated);
 }
 
 .chat-sidebar-head strong {
@@ -2717,14 +2718,23 @@ select.field {
   text-transform: uppercase;
 }
 
+#chatConversationList {
+  max-height: 82px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
 .chat-list-item {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 10px 12px;
+  min-height: 41px;
+  padding: 6px 12px;
   cursor: pointer;
   border-bottom: 1px solid var(--hairline);
 }
+
+.chat-list-item:last-child { border-bottom: 0; }
 
 .chat-list-item:hover { background: var(--glass-strong); }
 .chat-list-item.active { background: var(--accent-soft); }

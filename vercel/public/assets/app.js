@@ -996,6 +996,7 @@ async function loadData() {
   state.bio = resolvedBio || null;
   const wh = await getMeta(mk('weightHistory'), []);
   state.weightHistory = Array.isArray(wh) ? wh : [];
+  const ch = await getMeta(mk('chatConversations'), []);
   let resolvedChats = Array.isArray(ch) ? ch : [];
   let localChat = [];
   try {
