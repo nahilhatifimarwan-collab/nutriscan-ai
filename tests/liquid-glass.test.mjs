@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -23,4 +24,14 @@ test('Liquid Glass engine uses real WebGL refraction shaders, scene backdrop sam
 
   assert.ok(css.includes('prefers-reduced-transparency: reduce'));
   assert.ok(css.includes('--surface-glass'));
+});
+
+test('All frontend scripts in public/assets pass strict Node syntax validation', async () => {
+  const assetsDir = path.join(ROOT, 'public/assets');
+  const files = (await readdir(assetsDir)).filter((f) => f.endsWith('.js'));
+  assert.ok(files.includes('liquid-glass.js'));
+  assert.ok(files.includes('app.js'));
+  for (const file of files) {
+    execFileSync(process.execPath, ['--check', path.join(assetsDir, file)], { stdio: 'pipe' });
+  }
 });

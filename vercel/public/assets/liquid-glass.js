@@ -527,8 +527,6 @@ const LG = (() => {
         document.documentElement.dataset.lgStatus = `glass-shader-err:${lastGlError.slice(0, 80)}`;
         return false;
       }
-        return false;
-      }
       gl.useProgram(prog);
       createQuadBuffer(gl, prog);
 
