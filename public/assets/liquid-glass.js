@@ -52,24 +52,24 @@ const LG = (() => {
       float blobC = exp(-length(p - vec2( 0.16 * sin(t * 0.19), -0.04 + 0.14 * cos(t * 0.27))) * 3.1);
 
       if (darkMode > 0.5) {
-        vec3 base = vec3(0.055, 0.067, 0.063);       // #0E1110
-        vec3 emerald = vec3(0.11, 0.46, 0.31);
-        vec3 mintGlow = vec3(0.22, 0.70, 0.48);      // #38B27A
-        vec3 tealSpec = vec3(0.10, 0.38, 0.42);
+        vec3 base = vec3(0.050, 0.064, 0.060);       // #0D100F
+        vec3 emerald = vec3(0.14, 0.54, 0.36);
+        vec3 mintGlow = vec3(0.24, 0.78, 0.54);      // #3CC78A
+        vec3 tealSpec = vec3(0.12, 0.45, 0.50);
         vec3 col = base;
-        col += emerald * (blobA * 0.42 + w2 * 0.06);
-        col += mintGlow * (blobB * 0.30 + max(0.0, w1) * 0.05);
-        col += tealSpec * (blobC * 0.26);
+        col += emerald * (blobA * 0.52 + w2 * 0.08);
+        col += mintGlow * (blobB * 0.38 + max(0.0, w1) * 0.07);
+        col += tealSpec * (blobC * 0.34);
         return clamp(col, 0.0, 1.0);
       } else {
         vec3 base = vec3(0.957, 0.965, 0.961);       // #F4F6F5
-        vec3 sage = vec3(0.76, 0.91, 0.84);
-        vec3 mint = vec3(0.70, 0.87, 0.80);
-        vec3 ice  = vec3(0.84, 0.92, 0.94);
+        vec3 sage = vec3(0.72, 0.90, 0.82);
+        vec3 mint = vec3(0.66, 0.86, 0.78);
+        vec3 ice  = vec3(0.80, 0.91, 0.94);
         vec3 col = base;
-        col = mix(col, sage, clamp(blobA * 0.55 + w2 * 0.08, 0.0, 0.55));
-        col = mix(col, mint, clamp(blobB * 0.45, 0.0, 0.45));
-        col = mix(col, ice,  clamp(blobC * 0.40 + max(0.0, w1) * 0.06, 0.0, 0.35));
+        col = mix(col, sage, clamp(blobA * 0.62 + w2 * 0.10, 0.0, 0.60));
+        col = mix(col, mint, clamp(blobB * 0.52, 0.0, 0.50));
+        col = mix(col, ice,  clamp(blobC * 0.45 + max(0.0, w1) * 0.08, 0.0, 0.40));
         return clamp(col, 0.0, 1.0);
       }
     }
@@ -162,17 +162,17 @@ const LG = (() => {
       float r = clamp(uRadius, 4.0, min(halfSize.x, halfSize.y));
 
       float dist = sdGlass(p, halfSize, r);
-      float mask = smoothstep(1.2, -0.8, dist);
+      float mask = 1.0 - smoothstep(-0.8, 1.2, dist);
       if (mask <= 0.001) discard;
 
       float depth = max(0.0, -dist);
-      float bezel = min(22.0, min(halfSize.x, halfSize.y) * 0.44);
+      float bezel = min(24.0, min(halfSize.x, halfSize.y) * 0.46);
       float tBevel = clamp(1.0 - depth / max(bezel, 1.0), 0.0, 1.0);
 
       // Physical meniscus curvature: steep convex curve along rim, subtle polished lens dome inside
       vec2 n2d = calcNormal2D(p, halfSize, r);
-      float rimSlope = pow(sin(tBevel * 1.5707963), 1.35) * 0.88;
-      vec2 dome = (p / max(halfSize, vec2(1.0))) * 0.075;
+      float rimSlope = pow(sin(tBevel * 1.5707963), 1.35) * 0.94;
+      vec2 dome = (p / max(halfSize, vec2(1.0))) * 0.085;
       vec2 xySlope = n2d * rimSlope + dome * (1.0 - tBevel * 0.65);
 
       // Optional liquid-drop metaball meniscus around the active tab pill
@@ -180,37 +180,37 @@ const LG = (() => {
       float pillCore = 0.0;
       if (uPillActive > 0.5) {
         vec2 pp = localPx - uPill.xy;
-        vec2 pb = uPill.zw * vec2(1.0 + uPillStretch * 0.12, 1.0 - uPillStretch * 0.06);
+        vec2 pb = uPill.zw * vec2(1.0 + uPillStretch * 0.14, 1.0 - uPillStretch * 0.07);
         float pr = max(4.0, min(pb.x, pb.y) * 0.72);
         float pDist = sdRoundBox(pp, pb, pr);
         float pDepth = max(0.0, -pDist);
-        float pBezel = min(13.0, min(pb.x, pb.y) * 0.55);
+        float pBezel = min(14.0, min(pb.x, pb.y) * 0.58);
         float pt = clamp(1.0 - pDepth / max(pBezel, 1.0), 0.0, 1.0);
         if (pDist < 3.0) {
           vec2 pn = calcNormal2D(pp, pb, pr);
-          float pMask = smoothstep(2.5, -1.5, pDist);
-          xySlope += pn * pow(sin(pt * 1.5707963), 1.4) * 0.52 * pMask;
-          pillLip = pow(pt, 1.7) * pMask;
-          pillCore = pMask * (1.0 - pt * 0.3);
+          float pMask = 1.0 - smoothstep(-1.5, 2.5, pDist);
+          xySlope += pn * pow(sin(pt * 1.5707963), 1.35) * 0.60 * pMask;
+          pillLip = pow(pt, 1.65) * pMask;
+          pillCore = pMask * (1.0 - pt * 0.25);
         }
       }
 
-      vec3 normal = normalize(vec3(xySlope.x, -xySlope.y, 0.55));
+      vec3 normal = normalize(vec3(xySlope.x, -xySlope.y, 0.52));
       vec3 viewDir = vec3(0.0, 0.0, 1.0);
 
       // Snell's Law refraction with R/G/B chromatic dispersion (prism effect)
       vec3 incident = vec3(0.0, 0.0, -1.0);
-      vec3 refR = refract(incident, normal, 1.0 / 1.44);
+      vec3 refR = refract(incident, normal, 1.0 / 1.43);
       vec3 refG = refract(incident, normal, 1.0 / 1.52);
-      vec3 refB = refract(incident, normal, 1.0 / 1.61);
+      vec3 refB = refract(incident, normal, 1.0 / 1.63);
 
       vec2 baseScreenUv = (uRect.xy + localPx) / max(uViewport, vec2(1.0));
-      float refractScale = mix(0.022, 0.068, clamp(tBevel + pillLip * 0.7, 0.0, 1.0));
-      vec2 uvR = baseScreenUv + refR.xy * refractScale * 1.18;
+      float refractScale = mix(0.028, 0.095, clamp(tBevel + pillLip * 0.75, 0.0, 1.0));
+      vec2 uvR = baseScreenUv + refR.xy * refractScale * 1.24;
       vec2 uvG = baseScreenUv + refG.xy * refractScale * 1.00;
-      vec2 uvB = baseScreenUv + refB.xy * refractScale * 0.82;
+      vec2 uvB = baseScreenUv + refB.xy * refractScale * 0.76;
 
-      float blurAmt = mix(5.5, 1.2, tBevel);
+      float blurAmt = mix(5.0, 1.0, tBevel);
       float chR = sampleBackdrop(uvR, blurAmt).r;
       float chG = sampleBackdrop(uvG, blurAmt).g;
       float chB = sampleBackdrop(uvB, blurAmt).b;
@@ -218,20 +218,20 @@ const LG = (() => {
 
       // Slight vibrancy boost inside crystal glass
       float luma = dot(refracted, vec3(0.299, 0.587, 0.114));
-      refracted = mix(vec3(luma), refracted, 1.38);
+      refracted = mix(vec3(luma), refracted, 1.45);
 
       // Schlick Fresnel + Dual Specular Glints (fixed sky light + interactive pointer light)
       float cosTheta = clamp(dot(normal, viewDir), 0.0, 1.0);
-      float fresnel = 0.06 + 0.94 * pow(1.0 - cosTheta, 3.2);
+      float fresnel = 0.06 + 0.94 * pow(1.0 - cosTheta, 3.0);
 
       vec3 keyLight = normalize(vec3(-0.45, 0.65, 0.62));
       vec3 halfKey = normalize(keyLight + viewDir);
-      float specKey = pow(max(dot(normal, halfKey), 0.0), 42.0);
+      float specKey = pow(max(dot(normal, halfKey), 0.0), 38.0);
 
       vec2 ptrVec = (vec2(uPointer.x, 1.0 - uPointer.y) - vUv);
       vec3 ptrLight = normalize(vec3(ptrVec * 2.2, 0.58));
       vec3 halfPtr = normalize(ptrLight + viewDir);
-      float specPtr = pow(max(dot(normal, halfPtr), 0.0), 28.0) * exp(-length(ptrVec) * 1.8);
+      float specPtr = pow(max(dot(normal, halfPtr), 0.0), 26.0) * exp(-length(ptrVec) * 1.8);
 
       // Subtle chromatic rim tint (emerald + crisp ice glass)
       vec3 tintRim = uDark > 0.5
@@ -239,24 +239,24 @@ const LG = (() => {
         : vec3(1.0);
 
       // Inner caustic sheen tracking pointer
-      float caustic = exp(-length(ptrVec) * 2.35) * (uDark > 0.5 ? 0.11 : 0.26);
+      float caustic = exp(-length(ptrVec) * 2.35) * (uDark > 0.5 ? 0.12 : 0.28);
 
       // Glass interior tint & edge bevel brightness
       vec3 glassColor = refracted;
       if (uDark > 0.5) {
-        glassColor *= 0.92;
+        glassColor *= 0.94;
         glassColor += vec3(0.08, 0.12, 0.10) * 0.25;
       } else {
-        glassColor = mix(glassColor, vec3(0.97, 0.99, 0.98), 0.24);
+        glassColor = mix(glassColor, vec3(0.97, 0.99, 0.98), 0.22);
       }
 
       // Highlight the curved perimeter lip and liquid tabbar drop
-      float rimGlow = fresnel * (uDark > 0.5 ? 0.42 : 0.68) * smoothstep(0.0, 0.85, tBevel);
-      glassColor += tintRim * (rimGlow + specKey * (uDark > 0.5 ? 0.48 : 0.72) + specPtr * 0.52);
-      glassColor += vec3(0.28, 0.85, 0.58) * (caustic + pillLip * 0.34 + pillCore * 0.08);
+      float rimGlow = fresnel * (uDark > 0.5 ? 0.48 : 0.74) * smoothstep(0.0, 0.85, tBevel);
+      glassColor += tintRim * (rimGlow + specKey * (uDark > 0.5 ? 0.54 : 0.78) + specPtr * 0.58);
+      glassColor += vec3(0.28, 0.85, 0.58) * (caustic + pillLip * 0.42 + pillCore * 0.10);
 
       // Hairline outer specular lip (<1.5px inside border)
-      float borderLine = smoothstep(1.8, 0.3, depth);
+      float borderLine = 1.0 - smoothstep(0.3, 1.8, depth);
       float directionalBorder = 0.45 + 0.55 * clamp(dot(normalize(vec2(-0.5, -0.8)), n2d) * 0.5 + 0.5, 0.0, 1.0);
       glassColor += tintRim * borderLine * directionalBorder * (uDark > 0.5 ? 0.45 : 0.85);
 
@@ -270,12 +270,17 @@ const LG = (() => {
     }
   `;
 
+  let lastGlError = '';
+
   function compileShader(gl, type, src) {
     const sh = gl.createShader(type);
     if (!sh) return null;
     gl.shaderSource(sh, src);
     gl.compileShader(sh);
     if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+      const msg = gl.getShaderInfoLog(sh) || 'shader compile failed';
+      lastGlError = msg;
+      console.warn('[nutriscan-lg] shader compile error:', msg);
       gl.deleteShader(sh);
       return null;
     }
@@ -293,6 +298,9 @@ const LG = (() => {
     gl.deleteShader(vs);
     gl.deleteShader(fs);
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+      const msg = gl.getProgramInfoLog(prog) || 'program link failed';
+      lastGlError = msg;
+      console.warn('[nutriscan-lg] program link error:', msg);
       gl.deleteProgram(prog);
       return null;
     }
@@ -338,12 +346,18 @@ const LG = (() => {
         display: 'block',
       });
 
-      const gl = cv.getContext('webgl2', { alpha: false, antialias: false, powerPreference: 'low-power' })
-        || cv.getContext('webgl', { alpha: false, antialias: false, powerPreference: 'low-power' });
-      if (!gl) return false;
+      const opts = { alpha: false, antialias: false, powerPreference: 'low-power', failIfMajorPerformanceCaveat: false };
+      const gl = cv.getContext('webgl2', opts) || cv.getContext('webgl', opts);
+      if (!gl) {
+        document.documentElement.dataset.lgStatus = 'no-webgl-ctx';
+        return false;
+      }
 
       const prog = createProgram(gl, VERT_SRC, AURORA_FRAG);
-      if (!prog) return false;
+      if (!prog) {
+        document.documentElement.dataset.lgStatus = `aurora-shader-err:${lastGlError.slice(0, 80)}`;
+        return false;
+      }
 
       gl.useProgram(prog);
       createQuadBuffer(gl, prog);
@@ -500,15 +514,19 @@ const LG = (() => {
       if (this.gl) return true;
       if (this.failed) return false;
       const cv = document.createElement('canvas');
-      const opts = { alpha: true, premultipliedAlpha: true, antialias: true, powerPreference: 'high-performance' };
+      const opts = { alpha: true, premultipliedAlpha: true, antialias: true, powerPreference: 'high-performance', failIfMajorPerformanceCaveat: false };
       const gl = cv.getContext('webgl2', opts) || cv.getContext('webgl', opts);
       if (!gl) {
         this.failed = true;
+        document.documentElement.dataset.lgStatus = 'no-webgl-ctx';
         return false;
       }
       const prog = createProgram(gl, VERT_SRC, GLASS_FRAG);
       if (!prog) {
         this.failed = true;
+        document.documentElement.dataset.lgStatus = `glass-shader-err:${lastGlError.slice(0, 80)}`;
+        return false;
+      }
         return false;
       }
       gl.useProgram(prog);
@@ -685,9 +703,31 @@ const LG = (() => {
       ctx.clearRect(0, 0, W, H);
       const dark = isDarkMode();
       ctx.save();
+      roundRectPath(ctx, 0, 0, W, H, br);
+      ctx.clip();
+
+      const rimH = Math.min(20, H * 0.22);
+      const topSpec = ctx.createLinearGradient(0, 0, 0, rimH);
+      topSpec.addColorStop(0, dark ? 'rgba(255, 255, 255, 0.20)' : 'rgba(255, 255, 255, 0.72)');
+      topSpec.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = topSpec;
+      ctx.fillRect(0, 0, W, rimH);
+
+      const lx = this.lgX * W;
+      const ly = this.lgY * H;
+      const g = ctx.createRadialGradient(lx, ly, 0, lx, ly, Math.max(W, H) * 0.6);
+      g.addColorStop(0, dark ? 'rgba(130, 255, 215, 0.12)' : 'rgba(255, 255, 255, 0.35)');
+      g.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+
+      const borderGrad = ctx.createLinearGradient(0, 0, W, H);
+      borderGrad.addColorStop(0, dark ? 'rgba(255, 255, 255, 0.50)' : 'rgba(255, 255, 255, 0.96)');
+      borderGrad.addColorStop(0.5, dark ? 'rgba(110, 240, 195, 0.22)' : 'rgba(255, 255, 255, 0.48)');
+      borderGrad.addColorStop(1, dark ? 'rgba(255, 255, 255, 0.30)' : 'rgba(255, 255, 255, 0.85)');
       roundRectPath(ctx, 0.75, 0.75, Math.max(0, W - 1.5), Math.max(0, H - 1.5), Math.max(0, br - 0.75));
-      ctx.lineWidth = 1.4;
-      ctx.strokeStyle = dark ? 'rgba(255, 255, 255, 0.36)' : 'rgba(255, 255, 255, 0.9)';
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = borderGrad;
       ctx.stroke();
       ctx.restore();
     }
@@ -915,8 +955,14 @@ const LG = (() => {
 
   function boot() {
     if (prefersForcedColors()) return;
-    AuroraGL.init();
-    SharedWebGL.init();
+    const auroraOk = AuroraGL.init();
+    const glassOk = SharedWebGL.init();
+    if (glassOk) {
+      const isGl2 = typeof WebGL2RenderingContext !== 'undefined' && SharedWebGL.gl instanceof WebGL2RenderingContext;
+      document.documentElement.dataset.lgStatus = `${isGl2 ? 'webgl2' : 'webgl1'}-${auroraOk ? 'ok' : 'lens-only'}`;
+    } else if (!document.documentElement.dataset.lgStatus) {
+      document.documentElement.dataset.lgStatus = 'fallback-2d';
+    }
     mountAll();
 
     mo.observe(document.body, {

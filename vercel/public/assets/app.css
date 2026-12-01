@@ -283,14 +283,15 @@ a {
   pointer-events: none;
   background-color: var(--bg-main);
   background-image:
-    radial-gradient(60% 38% at 14% 10%, rgba(56, 178, 122, 0.14), transparent 68%),
-    radial-gradient(50% 36% at 88% 84%, rgba(56, 178, 122, 0.10), transparent 72%);
+    radial-gradient(65% 44% at 14% 12%, rgba(56, 178, 122, 0.22), transparent 68%),
+    radial-gradient(54% 40% at 86% 84%, rgba(30, 130, 118, 0.16), transparent 70%),
+    radial-gradient(48% 34% at 52% 48%, rgba(56, 178, 122, 0.08), transparent 72%);
 }
 
 [data-mode="light"] .aurora {
   background-image:
-    radial-gradient(58% 36% at 14% 10%, rgba(22, 107, 69, 0.08), transparent 68%),
-    radial-gradient(50% 36% at 88% 84%, rgba(22, 107, 69, 0.06), transparent 72%);
+    radial-gradient(62% 40% at 14% 12%, rgba(22, 107, 69, 0.14), transparent 68%),
+    radial-gradient(54% 40% at 86% 84%, rgba(22, 107, 69, 0.11), transparent 72%);
 }
 
 .aurora-blob,
