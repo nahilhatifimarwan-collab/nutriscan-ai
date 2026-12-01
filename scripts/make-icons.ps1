@@ -1,4 +1,5 @@
-# Regenerates the NutriScan AI icon set. Requires Windows PowerShell + System.Drawing.
+# Regenerates the NutriScan AI icon set matching the web .brand-mark leaf logo.
+# Requires Windows PowerShell + System.Drawing.
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 
@@ -17,105 +18,68 @@ function New-RoundedPath([float]$x, [float]$y, [float]$w, [float]$h, [float]$r) 
   return $p
 }
 
-function New-Icon([int]$size, [bool]$rounded, [float]$artScale) {
+function New-LeafIcon([int]$size, [bool]$rounded, [float]$glyphScale) {
   $bmp = New-Object System.Drawing.Bitmap($size, $size, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
   $g = [System.Drawing.Graphics]::FromImage($bmp)
   $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
   $g.CompositingQuality = [System.Drawing.Drawing2D.CompositingQuality]::HighQuality
   $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+  $g.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
 
+  if (-not $rounded) {
+    $g.Clear([System.Drawing.Color]::FromArgb(255, 56, 178, 122))
+  } else {
+    $g.Clear([System.Drawing.Color]::Transparent)
+  }
+
+  # Background matching web .brand-mark (--accent: #38B27A with subtle natural depth)
   $rect = New-Object System.Drawing.RectangleF(0, 0, $size, $size)
-  $top = [System.Drawing.Color]::FromArgb(255, 17, 31, 25)
-  $bottom = [System.Drawing.Color]::FromArgb(255, 5, 8, 7)
-  $bg = New-Object System.Drawing.Drawing2D.LinearGradientBrush($rect, $top, $bottom, 48)
+  $topColor = [System.Drawing.Color]::FromArgb(255, 62, 190, 131)
+  $bottomColor = [System.Drawing.Color]::FromArgb(255, 46, 155, 105)
+  $bgBrush = New-Object System.Drawing.Drawing2D.LinearGradientBrush($rect, $topColor, $bottomColor, 90)
 
   if ($rounded) {
-    $radius = $size * 0.205
-    $path = New-RoundedPath 0 0 $size $size $radius
-    $g.FillPath($bg, $path)
-    $border = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(46, 255, 255, 255), [Math]::Max(1, $size * 0.004))
-    $g.DrawPath($border, $path)
-    $path.Dispose()
-    $border.Dispose()
+    $radius = $size * 0.24
+    $bgPath = New-RoundedPath 0 0 $size $size $radius
+    $g.FillPath($bgBrush, $bgPath)
+    $bgPath.Dispose()
   } else {
-    $g.FillRectangle($bg, $rect)
+    $g.FillRectangle($bgBrush, $rect)
   }
+  $bgBrush.Dispose()
 
-  # Soft lime glow in the upper-left corner.
-  $glowPath = New-Object System.Drawing.Drawing2D.GraphicsPath
-  $glowPath.AddEllipse(-$size * 0.28, -$size * 0.32, $size * 1.05, $size * 1.05)
-  $glow = New-Object System.Drawing.Drawing2D.PathGradientBrush($glowPath)
-  $glow.CenterColor = [System.Drawing.Color]::FromArgb(58, 182, 255, 61)
-  $glow.SurroundColors = @([System.Drawing.Color]::FromArgb(0, 182, 255, 61))
-  $g.FillPath($glow, $glowPath)
-  $glow.Dispose()
-  $glowPath.Dispose()
+  # Map 24x24 web #i-leaf SVG viewBox centered with glyphScale
+  $drawSize = $size * $glyphScale
+  $offset = ($size - $drawSize) / 2.0
+  $scale = $drawSize / 24.0
 
-  $cx = $size / 2.0
-  $cy = $size / 2.0
-  $u = $size * $artScale
-
-  # Outer scan brackets.
-  $half = $u * 0.43
-  $arm = $u * 0.115
-  $bracketPen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(225, 198, 255, 74), [Math]::Max(1.5, $u * 0.026))
-  $bracketPen.StartCap = [System.Drawing.Drawing2D.LineCap]::Round
-  $bracketPen.EndCap = [System.Drawing.Drawing2D.LineCap]::Round
-  $corners = @(
-    @(-1, -1), @(1, -1), @(-1, 1), @(1, 1)
-  )
-  foreach ($corner in $corners) {
-    $sx = $corner[0]; $sy = $corner[1]
-    $x = $cx + $sx * $half
-    $y = $cy + $sy * $half
-    $g.DrawLine($bracketPen, $x, $y, $x - $sx * $arm, $y)
-    $g.DrawLine($bracketPen, $x, $y, $x, $y - $sy * $arm)
-  }
-  $bracketPen.Dispose()
-
-  # Orbit ring.
-  $ringR = $u * 0.335
-  $ringPen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(105, 93, 240, 192), [Math]::Max(1, $u * 0.018))
-  $g.DrawEllipse($ringPen, $cx - $ringR, $cy - $ringR, $ringR * 2, $ringR * 2)
-  $ringPen.Dispose()
-
-  # Leaf mark, slightly tilted.
   $state = $g.Save()
-  $g.TranslateTransform($cx, $cy)
-  $g.RotateTransform(32)
-  $g.TranslateTransform(-$cx, -$cy)
+  $g.TranslateTransform($offset, $offset)
+  $g.ScaleTransform($scale, $scale)
 
-  $hw = $u * 0.155
-  $hh = $u * 0.235
-  $leaf = New-Object System.Drawing.Drawing2D.GraphicsPath
-  $leaf.AddBezier($cx, $cy - $hh, $cx + $hw, $cy - $hh * 0.32, $cx + $hw, $cy + $hh * 0.38, $cx, $cy + $hh)
-  $leaf.AddBezier($cx, $cy + $hh, $cx - $hw, $cy + $hh * 0.38, $cx - $hw, $cy - $hh * 0.32, $cx, $cy - $hh)
-  $leaf.CloseFigure()
-  $leafRect = New-Object System.Drawing.RectangleF(($cx - $hw), ($cy - $hh), ($hw * 2), ($hh * 2))
-  $leafBrush = New-Object System.Drawing.Drawing2D.LinearGradientBrush(
-    $leafRect,
-    [System.Drawing.Color]::FromArgb(255, 224, 255, 130),
-    [System.Drawing.Color]::FromArgb(255, 93, 240, 192),
-    90
-  )
-  $g.FillPath($leafBrush, $leaf)
-  $leafBrush.Dispose()
-  $leaf.Dispose()
+  # Exact stroke matches .brand-mark .ico (--on-accent: #0E1110, stroke-width: 2)
+  $pen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(255, 14, 17, 16), 2.15)
+  $pen.StartCap = [System.Drawing.Drawing2D.LineCap]::Round
+  $pen.EndCap = [System.Drawing.Drawing2D.LineCap]::Round
+  $pen.LineJoin = [System.Drawing.Drawing2D.LineJoin]::Round
 
-  $stemPen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(255, 198, 255, 74), [Math]::Max(1.5, $u * 0.022))
-  $stemPen.StartCap = [System.Drawing.Drawing2D.LineCap]::Round
-  $stemPen.EndCap = [System.Drawing.Drawing2D.LineCap]::Round
-  $g.DrawBezier(
-    $stemPen,
-    $cx, ($cy + $hh * 0.75),
-    ($cx - $u * 0.01), ($cy + $hh * 1.1),
-    ($cx - $u * 0.03), ($cy + $hh * 1.25),
-    ($cx - $u * 0.07), ($cy + $hh * 1.42)
-  )
-  $stemPen.Dispose()
+  # SVG path 1: M20 4C12 4 5 8 5 15c0 3 2 5 5 5 7 0 10-7 10-16Z
+  $leafPath = New-Object System.Drawing.Drawing2D.GraphicsPath
+  $leafPath.AddBezier(20, 4, 12, 4, 5, 8, 5, 15)
+  $leafPath.AddBezier(5, 15, 5, 18, 7, 20, 10, 20)
+  $leafPath.AddBezier(10, 20, 17, 20, 20, 13, 20, 4)
+  $leafPath.CloseFigure()
+  $g.DrawPath($pen, $leafPath)
+  $leafPath.Dispose()
+
+  # SVG path 2: M4 21c2-6 6-9 11-11
+  $stemPath = New-Object System.Drawing.Drawing2D.GraphicsPath
+  $stemPath.AddBezier(4, 21, 6, 15, 10, 12, 15, 10)
+  $g.DrawPath($pen, $stemPath)
+  $stemPath.Dispose()
+
+  $pen.Dispose()
   $g.Restore($state)
-
-  $bg.Dispose()
   $g.Dispose()
   return $bmp
 }
@@ -132,16 +96,16 @@ function Save-Resized($source, [int]$size, [string]$path) {
   $target.Dispose()
 }
 
-$rounded512 = New-Icon 512 $true 0.82
+$rounded512 = New-LeafIcon 512 $true 0.58
 $rounded512.Save((Join-Path $outDir 'icon-512.png'), [System.Drawing.Imaging.ImageFormat]::Png)
 Save-Resized $rounded512 192 (Join-Path $outDir 'icon-192.png')
 $rounded512.Dispose()
 
-$maskable = New-Icon 512 $false 0.66
+$maskable = New-LeafIcon 512 $false 0.50
 $maskable.Save((Join-Path $outDir 'maskable-512.png'), [System.Drawing.Imaging.ImageFormat]::Png)
 $maskable.Dispose()
 
-$appleSource = New-Icon 512 $false 0.8
+$appleSource = New-LeafIcon 512 $false 0.58
 Save-Resized $appleSource 180 (Join-Path $outDir 'icon-180.png')
 $appleSource.Dispose()
 

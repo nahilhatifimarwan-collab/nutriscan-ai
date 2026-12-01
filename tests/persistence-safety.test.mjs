@@ -13,6 +13,7 @@ import {
   readMirrorSnapshot,
   updateMirrorSnapshot,
   clearMirrorSnapshot,
+  hydrateFromMirrorSnapshot,
   setActiveProfile,
   getActiveProfileId,
 } from '../public/assets/db.js';
@@ -184,6 +185,60 @@ test('localStorage mirror compacts meals cleanly while preserving onboarding_don
 
     clearMirrorSnapshot();
     assert.equal(readMirrorSnapshot(), null);
+  } finally {
+    if (prevDesc) Object.defineProperty(globalThis, 'localStorage', prevDesc);
+    else delete globalThis.localStorage;
+  }
+});
+
+test('localStorage mirror survives tight quota and hydrates profile/goals/bio without onboarding', () => {
+  const prevDesc = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const inner = createMemoryStorage();
+  const cappedStorage = {
+    getItem: (k) => inner.getItem(k),
+    removeItem: (k) => inner.removeItem(k),
+    clear: () => inner.clear(),
+    setItem: (k, v) => {
+      if (k === 'nutriscan_state_mirror_v1' && String(v).length > 3500) {
+        throw new Error('QuotaExceededError');
+      }
+      inner.setItem(k, v);
+    },
+  };
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    writable: true,
+    value: cappedStorage,
+  });
+  try {
+    setActiveProfile('default');
+    updateMirrorSnapshot((cur) => {
+      cur.meta.onboarding_done = true;
+      cur.meta['profile:default:goals'] = { calories: 2300, protein: 140, carbs: 260, fat: 70 };
+      cur.meta['profile:default:bio'] = { age: 22, weight: 74, height: 178, sex: 'male', activity: 1.55, goal: 'bulk' };
+      cur.meta['profile:default:chatConversations'] = [{ id: 'c1', messages: [{ role: 'user', text: 'x'.repeat(2000) }] }];
+      cur.profiles = [{ id: 'default', name: 'Marwan', avatar: 'M' }];
+      for (let i = 0; i < 40; i += 1) {
+        cur.meals.push({
+          id: `m_${i}`,
+          profileId: 'default',
+          date: '2026-12-01',
+          createdAt: '2026-12-01T12:00:00Z',
+          name: `Plato muy largo ${i} ${'a'.repeat(120)}`,
+          summary: 's'.repeat(180),
+          items: [{ name: 'Arroz', grams: 150, calories: 200, protein: 4, carbs: 44, fat: 0.4, nutritionStatus: 'matched' }],
+          totals: { calories: 200 },
+        });
+      }
+    });
+
+    const recovered = hydrateFromMirrorSnapshot();
+    assert.equal(recovered.meta.onboarding_done, true);
+    assert.equal(recovered.meta['profile:default:chatConversations'], undefined);
+    assert.equal(recovered.meta['profile:default:goals'].calories, 2300);
+    assert.equal(recovered.meta['profile:default:bio'].weight, 74);
+    assert.equal(recovered.profiles[0].name, 'Marwan');
+    assert.ok(recovered.meals.length <= 20);
   } finally {
     if (prevDesc) Object.defineProperty(globalThis, 'localStorage', prevDesc);
     else delete globalThis.localStorage;

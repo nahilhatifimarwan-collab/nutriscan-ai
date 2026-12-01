@@ -20,6 +20,8 @@ import {
   setActiveProfile,
   getActiveProfileId,
   requestPersistentStorage,
+  hydrateFromMirrorSnapshot,
+  updateMirrorSnapshot,
   dataUrlToBlob,
   blobToDataUrl,
 } from './db.js';
@@ -994,18 +996,23 @@ async function loadData() {
   state.bio = resolvedBio || null;
   const wh = await getMeta(mk('weightHistory'), []);
   state.weightHistory = Array.isArray(wh) ? wh : [];
-  const ch = await getMeta(mk('chatConversations'), []);
   let resolvedChats = Array.isArray(ch) ? ch : [];
-  if (!resolvedChats.length) {
-    try {
-      const localChat = safeJsonParse(localStorage.getItem(`nutriscan_chat_${active || 'default'}`) || '[]');
-      if (Array.isArray(localChat) && localChat.length) {
-        resolvedChats = localChat;
-        try { await setMeta(mk('chatConversations'), localChat); } catch { /* ignore */ }
-      }
-    } catch { /* ignore */ }
+  let localChat = [];
+  try {
+    const parsedLocal = safeJsonParse(localStorage.getItem(`nutriscan_chat_${active || 'default'}`) || '[]');
+    if (Array.isArray(parsedLocal)) localChat = parsedLocal;
+  } catch { /* ignore */ }
+  const countMsgs = (list) => list.reduce((acc, c) => acc + (Array.isArray(c?.messages) ? c.messages.length : 0), 0);
+  if (localChat.length && (!resolvedChats.length || countMsgs(localChat) > countMsgs(resolvedChats))) {
+    resolvedChats = localChat;
+    try { await setMeta(mk('chatConversations'), localChat); } catch { /* ignore */ }
   }
-  state.chatConversations = resolvedChats;
+  state.chatConversations = resolvedChats.map((c) => ({
+    ...c,
+    messages: Array.isArray(c?.messages)
+      ? c.messages.filter((m) => !(m?.role === 'ai' && m?.text === '…'))
+      : [],
+  }));
   state.currentChatId = state.chatConversations.length ? state.chatConversations[0].id : null;
   applyLanguage(state.language);
   state.plan = resolvedPlan || (routine && routine.weeklyPlan
@@ -1292,25 +1299,35 @@ function bindShell() {
       if (!text) return;
       if (!state.currentChatId) createNewChat();
       const reqProfileId = state.activeProfileId || getActiveProfileId();
+      const targetChatId = state.currentChatId;
       const mySignal = profileAbort.signal;
       chatInput.value = '';
       chatBusy = true;
 
-      appendChatMessage('user', text);
-      appendChatMessage('ai', '…');
-      const conv = state.chatConversations.find((c) => c.id === state.currentChatId);
+      appendChatMessage('user', text, true);
+      // Render pending indicator in DOM only so closing mid-request never persists '…'
+      appendChatMessage('ai', '…', false);
+      const pendingBubble = chatMessages.querySelector('.chat-bubble.ai:last-child');
+      const conv = state.chatConversations.find((c) => c.id === targetChatId);
 
       const finishBubble = (replyText) => {
-        if (conv && conv.messages.length) {
-          const lastMsg = conv.messages[conv.messages.length - 1];
-          if (lastMsg.role === 'ai' && lastMsg.text === '…') lastMsg.text = replyText;
+        const cleanReply = String(replyText || '').replace(/\r\n?/g, '\n').trim().slice(0, 6000) || t('no_reply', state.language);
+        if (conv) {
+          conv.messages.push({ role: 'ai', text: cleanReply, createdAt: new Date().toISOString() });
+          conv.updatedAt = new Date().toISOString();
         }
+        saveChatConversations(reqProfileId);
         if (state.activeProfileId !== reqProfileId) return;
-        const bubbles = chatMessages.querySelectorAll('.chat-bubble.ai');
-        if (bubbles.length) bubbles[bubbles.length - 1].innerHTML = formatChatMarkdown(replyText);
-        saveChatConversations();
+        if (state.currentChatId === targetChatId) {
+          if (pendingBubble && pendingBubble.isConnected) {
+            pendingBubble.innerHTML = formatChatMarkdown(cleanReply);
+          } else {
+            const bubbles = chatMessages.querySelectorAll('.chat-bubble.ai');
+            if (bubbles.length) bubbles[bubbles.length - 1].innerHTML = formatChatMarkdown(cleanReply);
+          }
+          chatMessages.scrollTop = chatMessages.scrollHeight;
+        }
         renderChatSidebar();
-        chatMessages.scrollTop = chatMessages.scrollHeight;
       };
 
       try {
@@ -2745,15 +2762,28 @@ function deleteWeightEntry(date) {
 
 /* ── Chat IA con historial de conversaciones ─────────────────────── */
 
-function getChatStorageKey() {
-  return `nutriscan_chat_${state.activeProfileId || 'default'}`;
+function getChatStorageKey(profileId = state.activeProfileId || 'default') {
+  return `nutriscan_chat_${profileId}`;
 }
 
-async function saveChatConversations() {
+function cleanChatList(conversations) {
+  return (Array.isArray(conversations) ? conversations : []).map((conv) => ({
+    ...conv,
+    messages: Array.isArray(conv?.messages)
+      ? conv.messages.filter((m) => !(m?.role === 'ai' && m?.text === '…'))
+      : [],
+  }));
+}
+
+async function saveChatConversations(profileId = state.activeProfileId || getActiveProfileId()) {
+  const clean = cleanChatList(state.chatConversations);
+  // Synchronous localStorage save FIRST so closing the window never drops messages
   try {
-    await setMeta(profileMetaKey('chatConversations'), state.chatConversations);
+    localStorage.setItem(getChatStorageKey(profileId), JSON.stringify(clean));
   } catch { /* ignore */ }
-  try { localStorage.setItem(getChatStorageKey(), JSON.stringify(state.chatConversations)); } catch { /* ignore */ }
+  try {
+    await setMeta(`profile:${profileId}:chatConversations`, clean);
+  } catch { /* ignore */ }
 }
 
 function createNewChat() {
@@ -2852,6 +2882,7 @@ function renderChatMessages(conv) {
 function formatChatMarkdown(rawText) {
   const normalized = String(rawText || '')
     .replace(/\r\n?/g, '\n')
+    .replace(/\|\s+\|(?=(?:[-:]{2,}|[^|\n]+\|))/g, '|\n|')
     .replace(/([^\n])\s+(\*\*\d+\.[^*\n]+\*\*)/g, '$1\n\n$2')
     .replace(/([^\n])\s+(#{1,4}\s+)/g, '$1\n\n$2')
     .replace(/([^\n])\s+-\s+(?=\*\*|[A-ZÁÉÍÓÚÑ0-9])/g, '$1\n- ');
@@ -2939,6 +2970,10 @@ function formatChatMarkdown(rawText) {
 function appendChatMessage(role, text, save = true) {
   const el = $('#chatMessages');
   if (!el) return;
+  if (save) {
+    const emptyHint = el.querySelector(':scope > p.muted.small:only-child');
+    if (emptyHint) emptyHint.remove();
+  }
   const normalizedRole = role === 'assistant' ? 'ai' : role;
   const bubble = document.createElement('div');
   bubble.className = `chat-bubble ${normalizedRole}`;
@@ -3226,9 +3261,85 @@ function hasAnyUserSavedData() {
   if (state.plan && typeof state.plan === 'object') return true;
   if (state.favorites && state.favorites.length > 0) return true;
   if (state.weightHistory && state.weightHistory.length > 0) return true;
+  if (state.chatConversations && state.chatConversations.length > 0) return true;
+  if (state.wellness && typeof state.wellness === 'object' && Object.keys(state.wellness).length > 0) return true;
+  if (state.fasting?.enabled) return true;
+  if (state.notifications?.enabled) return true;
+  if (state.badges && state.badges.length > 0) return true;
+  if (state.routineProgress && Object.keys(state.routineProgress).length > 0) return true;
   if (state.profiles && state.profiles.length > 1) return true;
   if (state.profile && !/^(tú|tu|you|toi|você|voce|أنت)$/i.test(state.profile.trim())) return true;
   return false;
+}
+
+function flushStateToLocalMirror() {
+  const active = state.activeProfileId || getActiveProfileId();
+  const mk = (key) => `profile:${active}:${key}`;
+  try {
+    localStorage.setItem('nutriscan_active_profile', active);
+    localStorage.setItem(getChatStorageKey(active), JSON.stringify(cleanChatList(state.chatConversations)));
+    if (hasAnyUserSavedData()) localStorage.setItem('nutriscan_ob_done', '1');
+  } catch { /* ignore */ }
+  updateMirrorSnapshot((cur) => {
+    if (Array.isArray(state.profiles) && state.profiles.length) {
+      cur.profiles = state.profiles;
+    }
+    if (Array.isArray(state.meals) && state.meals.length) {
+      const map = new Map((cur.meals || []).map((m) => [m.id, m]));
+      for (const m of state.meals) {
+        if (m?.id) map.set(m.id, { ...m, profileId: m.profileId || active });
+      }
+      cur.meals = sortMeals([...map.values()]).slice(0, 120);
+    }
+    cur.meta.activeProfile = active;
+    cur.meta.language = state.language;
+    cur.meta.theme = state.theme;
+    cur.meta.advancedMode = state.advancedMode;
+    if (hasAnyUserSavedData()) cur.meta.onboarding_done = true;
+    cur.meta[mk('goals')] = state.goals;
+    if (state.profile) cur.meta[mk('profile')] = state.profile;
+    if (state.bio) cur.meta[mk('bio')] = state.bio;
+    if (state.plan) cur.meta[mk('nutriscan_plan')] = state.plan;
+    if (state.routineProgress && Object.keys(state.routineProgress).length) {
+      cur.meta[mk('routine_progress')] = state.routineProgress;
+    }
+    if (state.favorites?.length) cur.meta[mk('favorites')] = state.favorites;
+    if (state.wellness && Object.keys(state.wellness).length) cur.meta[mk('wellness')] = state.wellness;
+    if (state.fasting) cur.meta[mk('fasting')] = state.fasting;
+    if (state.notifications) cur.meta[mk('notifications')] = state.notifications;
+    if (state.badges?.length) cur.meta[mk('badges')] = state.badges;
+    if (state.weightHistory?.length) cur.meta[mk('weightHistory')] = state.weightHistory;
+  });
+}
+
+function recoverStateFromMirror() {
+  const snap = hydrateFromMirrorSnapshot();
+  const active = snap.activeProfileId || 'default';
+  const mk = (key) => `profile:${active}:${key}`;
+  if (snap.profiles.length) state.profiles = snap.profiles;
+  state.activeProfileId = active;
+  if (snap.meals.length) state.meals = sortMeals(snap.meals);
+  const m = snap.meta || {};
+  state.goals = validGoals(m[mk('goals')] || m.goals, DEFAULT_GOALS);
+  const prof = activeProfile();
+  state.profile = prof?.name || cleanText(m[mk('profile')] || m.profile || '', 40);
+  state.bio = m[mk('bio')] || m.bio || null;
+  state.plan = m[mk('nutriscan_plan')] || m.nutriscan_plan || null;
+  state.routineProgress = m[mk('routine_progress')] || m.routine_progress || {};
+  state.favorites = Array.isArray(m[mk('favorites')]) ? m[mk('favorites')] : [];
+  state.wellness = (m[mk('wellness')] && typeof m[mk('wellness')] === 'object') ? m[mk('wellness')] : {};
+  state.fasting = m[mk('fasting')] || null;
+  state.notifications = m[mk('notifications')] || null;
+  state.badges = Array.isArray(m[mk('badges')]) ? m[mk('badges')] : [];
+  state.weightHistory = Array.isArray(m[mk('weightHistory')]) ? m[mk('weightHistory')] : [];
+  state.language = normalizeLang(m.language || getSavedLang() || 'es');
+  try {
+    const localChat = safeJsonParse(localStorage.getItem(getChatStorageKey(active)) || '[]');
+    if (Array.isArray(localChat)) {
+      state.chatConversations = cleanChatList(localChat);
+      state.currentChatId = state.chatConversations.length ? state.chatConversations[0].id : null;
+    }
+  } catch { /* ignore */ }
 }
 
 async function persistOnboardingDone() {
@@ -3394,10 +3505,22 @@ async function init() {
     }
   } catch (error) {
     console.error('[nutriscan] storage error', error);
+    recoverStateFromMirror();
+    syncLocalizedControls(state.language);
     toast(t('storage_open_err', state.language, { msg: error.message }), 'error');
+    renderHeader();
     renderHome();
     renderHistory();
+    renderPlan();
+    renderBadges();
+    renderFastingStatus();
   }
+
+  window.addEventListener('pagehide', flushStateToLocalMirror);
+  window.addEventListener('beforeunload', flushStateToLocalMirror);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flushStateToLocalMirror();
+  });
 
   const actionParam = (new URLSearchParams(location.search).get('action') || '').toLowerCase();
   const mappedAction = actionParam === 'scan' || actionParam === 'scanner'

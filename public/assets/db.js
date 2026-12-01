@@ -74,6 +74,45 @@ function compactMealForMirror(meal) {
   };
 }
 
+function syncChatLocalKey(key, value) {
+  const match = String(key || '').match(/^profile:([A-Za-z0-9_-]{1,48}):chatConversations$/);
+  if (!match) return false;
+  try {
+    localStorage.setItem(`nutriscan_chat_${match[1]}`, JSON.stringify(Array.isArray(value) ? value : []));
+  } catch { /* quota/private mode */ }
+  return true;
+}
+
+function writeMirrorResilient(cur) {
+  const limits = [50, 20, 5, 0];
+  for (const limit of limits) {
+    const attempt = {
+      ...cur,
+      meals: (cur.meals || []).slice(0, limit).map(compactMealForMirror).filter(Boolean),
+    };
+    try {
+      localStorage.setItem(MIRROR_KEY, JSON.stringify(attempt));
+      return true;
+    } catch { /* retry with smaller payload */ }
+  }
+  // Last-resort: strip bulky AI plans so profiles, onboarding_done, bio and goals always survive
+  const trimmedMeta = {};
+  for (const [k, v] of Object.entries(cur.meta || {})) {
+    if (!k.endsWith(':nutriscan_plan') && !k.endsWith(':nutriscan_routine')) trimmedMeta[k] = v;
+  }
+  try {
+    localStorage.setItem(MIRROR_KEY, JSON.stringify({
+      meta: trimmedMeta,
+      profiles: cur.profiles || [],
+      meals: [],
+      updatedAt: cur.updatedAt || Date.now(),
+    }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function updateMirrorSnapshot(mutator) {
   try {
     const cur = readMirrorSnapshot() || { meta: {}, profiles: [], meals: [] };
@@ -81,10 +120,24 @@ export function updateMirrorSnapshot(mutator) {
     if (!Array.isArray(cur.profiles)) cur.profiles = [];
     if (!Array.isArray(cur.meals)) cur.meals = [];
     mutator(cur);
+    for (const k of Object.keys(cur.meta)) {
+      if (k.endsWith(':chatConversations')) delete cur.meta[k];
+    }
     cur.meals = cur.meals.slice(0, 50).map(compactMealForMirror).filter(Boolean);
     cur.updatedAt = Date.now();
-    localStorage.setItem(MIRROR_KEY, JSON.stringify(cur));
+    writeMirrorResilient(cur);
   } catch { /* quota/private mode */ }
+}
+
+export function hydrateFromMirrorSnapshot() {
+  const mirror = readMirrorSnapshot() || { meta: {}, profiles: [], meals: [] };
+  const active = getActiveProfileId();
+  const profiles = Array.isArray(mirror.profiles) ? mirror.profiles : [];
+  const meals = sortMealsLocal((Array.isArray(mirror.meals) ? mirror.meals : []).filter(
+    (m) => m && (m.profileId || 'default') === active,
+  ));
+  const meta = (mirror.meta && typeof mirror.meta === 'object') ? mirror.meta : {};
+  return { profiles, activeProfileId: active, meals, meta };
 }
 
 export function clearMirrorSnapshot() {
@@ -204,62 +257,67 @@ export async function getAllMeals() {
     meals = [];
   }
   const active = getActiveProfileId();
-  if ((!meals || !meals.length)) {
+  let filtered = (meals || []).filter((meal) => (meal.profileId || 'default') === active);
+  if (!filtered.length) {
     const mirror = readMirrorSnapshot();
-    if (Array.isArray(mirror?.meals) && mirror.meals.length) {
-      meals = mirror.meals;
+    const mirrorForActive = Array.isArray(mirror?.meals)
+      ? mirror.meals.filter((meal) => meal?.id && (meal.profileId || 'default') === active)
+      : [];
+    if (mirrorForActive.length) {
+      filtered = mirrorForActive;
       // Re-hydrate IndexedDB quietly if mirror survived an eviction
       try {
         await writeTransaction('meals', (tx) => {
-          for (const m of meals) {
+          for (const m of mirrorForActive) {
             if (m?.id) tx.objectStore('meals').put(m);
           }
         });
       } catch { /* ignore */ }
     }
   }
-  const filtered = (meals || []).filter((meal) => (meal.profileId || 'default') === active);
   return sortMealsLocal(filtered);
 }
 
 export async function getImage(id) {
   if (!id) return null;
-  const record = await readRequest('images', (store) => store.get(id));
-  return record || null;
+  try {
+    const record = await readRequest('images', (store) => store.get(id));
+    return record || null;
+  } catch {
+    return null;
+  }
 }
 
 export async function saveMealWithImage(meal, imageRecord) {
   if (!meal.profileId) meal.profileId = getActiveProfileId();
-  const ok = await writeTransaction(['meals', 'images'], (tx) => {
-    if (imageRecord) tx.objectStore('images').put(imageRecord);
-    tx.objectStore('meals').put(meal);
-  });
+  // Synchronous localStorage mirror first so closing the window immediately never loses the meal
   updateMirrorSnapshot((cur) => {
     cur.meals = sortMealsLocal([meal, ...cur.meals.filter((m) => m?.id !== meal.id)]).slice(0, 120);
   });
-  return ok;
+  return writeTransaction(['meals', 'images'], (tx) => {
+    if (imageRecord) tx.objectStore('images').put(imageRecord);
+    tx.objectStore('meals').put(meal);
+  });
 }
 
 export async function updateMeal(meal) {
   if (!meal.profileId) meal.profileId = getActiveProfileId();
-  const ok = await writeTransaction('meals', (tx) => {
-    tx.objectStore('meals').put(meal);
-  });
   updateMirrorSnapshot((cur) => {
     cur.meals = sortMealsLocal([meal, ...cur.meals.filter((m) => m?.id !== meal.id)]).slice(0, 120);
   });
-  return ok;
+  return writeTransaction('meals', (tx) => {
+    tx.objectStore('meals').put(meal);
+  });
 }
 
 export async function deleteMealCascade(id, imageId) {
-  const ok = await writeTransaction(['meals', 'images'], (tx) => {
-    tx.objectStore('meals').delete(id);
-    if (imageId) tx.objectStore('images').delete(imageId);
-  });
   updateMirrorSnapshot((cur) => {
     cur.meals = cur.meals.filter((m) => m?.id !== id);
   });
-  return ok;
+  return writeTransaction(['meals', 'images'], (tx) => {
+    tx.objectStore('meals').delete(id);
+    if (imageId) tx.objectStore('images').delete(imageId);
+  });
 }
 
 export async function getMeta(key, fallback = null) {
@@ -280,9 +338,11 @@ export async function getMeta(key, fallback = null) {
 }
 
 export async function setMeta(key, value) {
-  updateMirrorSnapshot((cur) => {
-    cur.meta[key] = value;
-  });
+  if (!syncChatLocalKey(key, value)) {
+    updateMirrorSnapshot((cur) => {
+      cur.meta[key] = value;
+    });
+  }
   return writeTransaction('meta', (tx) => {
     tx.objectStore('meta').put({ key, value });
   });
@@ -426,26 +486,33 @@ export async function getProfiles() {
   } catch {
     list = [];
   }
-  if ((!Array.isArray(list) || !list.length)) {
-    const mirror = readMirrorSnapshot();
-    if (Array.isArray(mirror?.profiles) && mirror.profiles.length) {
-      list = mirror.profiles;
+  const safeList = Array.isArray(list) ? list : [];
+  const mirror = readMirrorSnapshot();
+  const mirrorProfiles = Array.isArray(mirror?.profiles) ? mirror.profiles : [];
+  if (mirrorProfiles.length) {
+    const existingIds = new Set(safeList.map((p) => p?.id).filter(Boolean));
+    const missing = mirrorProfiles.filter((p) => p?.id && !existingIds.has(p.id));
+    if (missing.length) {
+      list = [...safeList, ...missing];
       try {
         await writeTransaction('profiles', (tx) => {
-          for (const p of list) {
+          for (const p of missing) {
             if (p?.id) tx.objectStore('profiles').put(p);
           }
         });
       } catch { /* ignore */ }
+      return list;
     }
   }
-  return Array.isArray(list) ? list : [];
+  return safeList;
 }
 
 export async function getProfile(id) {
   if (!id) return null;
-  const record = await readRequest('profiles', (store) => store.get(id));
-  if (record) return record;
+  try {
+    const record = await readRequest('profiles', (store) => store.get(id));
+    if (record) return record;
+  } catch { /* fallback to mirror */ }
   const mirror = readMirrorSnapshot();
   return mirror?.profiles?.find((p) => p?.id === id) || null;
 }
