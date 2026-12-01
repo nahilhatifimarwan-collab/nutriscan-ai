@@ -75,24 +75,6 @@ const LG = (() => {
     }
   `;
 
-  const AURORA_FRAG = `
-    precision highp float;
-    varying vec2 vUv;
-    uniform float uTime;
-    uniform float uDark;
-    uniform float uScroll;
-    uniform vec2 uPointer;
-
-    ${GLSL_AURORA_FN}
-
-    void main() {
-      vec3 col = evalAurora(vUv, uTime, uDark, uScroll);
-      float ptrGlow = exp(-length(vUv - uPointer) * 3.2);
-      col += (uDark > 0.5 ? vec3(0.18, 0.58, 0.40) : vec3(0.14, 0.42, 0.30)) * ptrGlow * 0.14;
-      gl_FragColor = vec4(col, 1.0);
-    }
-  `;
-
   const GLASS_FRAG = `
     precision highp float;
     varying vec2 vUv;
@@ -105,6 +87,7 @@ const LG = (() => {
     uniform float uDark;
     uniform float uScroll;
     uniform float uIsFloating;   // 1.0 floating chrome, 0.0 bar/card
+    uniform float uOnlyAurora;   // 1.0 renders full-screen ambient aurora
     uniform vec2 uPointer;       // normalized pointer inside element (0..1)
     uniform vec4 uPill;          // active tab pill (cx, cy, halfW, halfH) in local px
     uniform float uPillActive;   // 1.0 if tabbar pill enabled
@@ -155,6 +138,14 @@ const LG = (() => {
     }
 
     void main() {
+      if (uOnlyAurora > 0.5) {
+        vec3 col = evalAurora(vec2(vUv.x, 1.0 - vUv.y), uTime, uDark, uScroll);
+        float ptrGlow = exp(-length(vec2(vUv.x, 1.0 - vUv.y) - uPointer) * 3.2);
+        col += (uDark > 0.5 ? vec3(0.18, 0.58, 0.40) : vec3(0.14, 0.42, 0.30)) * ptrGlow * 0.14;
+        gl_FragColor = vec4(col, 1.0);
+        return;
+      }
+
       // Top-left pixel coordinates matching CSS layout
       vec2 localPx = vec2(vUv.x * uSize.x, (1.0 - vUv.y) * uSize.y);
       vec2 halfSize = uSize * 0.5;
@@ -331,8 +322,11 @@ const LG = (() => {
 
     init() {
       const host = document.querySelector('.aurora');
-      if (!host || this.canvas || prefersRT() || prefersForcedColors()) return false;
-      if (!SharedWebGL.init() || !SharedWebGL.auroraProg) return false;
+      if (!host) { document.documentElement.dataset.lgAuroraFail = 'no-host'; return false; }
+      if (this.canvas) return true;
+      if (prefersRT()) { document.documentElement.dataset.lgAuroraFail = 'reduced-transparency'; return false; }
+      if (prefersForcedColors()) { document.documentElement.dataset.lgAuroraFail = 'forced-colors'; return false; }
+      if (!SharedWebGL.init() || !SharedWebGL.prog) { document.documentElement.dataset.lgAuroraFail = 'no-prog'; return false; }
 
       const cv = document.createElement('canvas');
       cv.id = 'lg-aurora-gl';
@@ -346,8 +340,8 @@ const LG = (() => {
         display: 'block',
       });
 
-      const ctx = cv.getContext('2d', { alpha: false });
-      if (!ctx) return false;
+      const ctx = cv.getContext('2d');
+      if (!ctx) { document.documentElement.dataset.lgAuroraFail = 'no-2d-ctx'; return false; }
 
       this.canvas = cv;
       this.ctx = ctx;
@@ -487,8 +481,6 @@ const LG = (() => {
     canvas: null,
     gl: null,
     prog: null,
-    auroraProg: null,
-    auroraUniforms: null,
     sceneTex: null,
     uniforms: null,
     failed: false,
@@ -510,7 +502,6 @@ const LG = (() => {
         document.documentElement.dataset.lgStatus = `glass-shader-err:${lastGlError.slice(0, 80)}`;
         return false;
       }
-      const auroraProg = createProgram(gl, VERT_SRC, AURORA_FRAG);
       createQuadBuffer(gl);
 
       const tex = gl.createTexture();
@@ -523,14 +514,7 @@ const LG = (() => {
       this.canvas = cv;
       this.gl = gl;
       this.prog = prog;
-      this.auroraProg = auroraProg;
       this.sceneTex = tex;
-      this.auroraUniforms = auroraProg ? {
-        time: gl.getUniformLocation(auroraProg, 'uTime'),
-        dark: gl.getUniformLocation(auroraProg, 'uDark'),
-        scroll: gl.getUniformLocation(auroraProg, 'uScroll'),
-        pointer: gl.getUniformLocation(auroraProg, 'uPointer'),
-      } : null;
       this.uniforms = {
         size: gl.getUniformLocation(prog, 'uSize'),
         rect: gl.getUniformLocation(prog, 'uRect'),
@@ -540,6 +524,7 @@ const LG = (() => {
         dark: gl.getUniformLocation(prog, 'uDark'),
         scroll: gl.getUniformLocation(prog, 'uScroll'),
         isFloating: gl.getUniformLocation(prog, 'uIsFloating'),
+        onlyAurora: gl.getUniformLocation(prog, 'uOnlyAurora'),
         pointer: gl.getUniformLocation(prog, 'uPointer'),
         pill: gl.getUniformLocation(prog, 'uPill'),
         pillActive: gl.getUniformLocation(prog, 'uPillActive'),
@@ -551,7 +536,7 @@ const LG = (() => {
     },
 
     renderAurora(targetCanvas, targetCtx, params) {
-      if (!this.gl || !this.auroraProg || !this.auroraUniforms) return false;
+      if (!this.gl || !this.prog || !this.uniforms) return false;
       const { w, h, timeSec, dark, scroll, ptrX, ptrY } = params;
       if (w <= 0 || h <= 0) return false;
       if (this.canvas.width !== w || this.canvas.height !== h) {
@@ -560,11 +545,13 @@ const LG = (() => {
       }
       const gl = this.gl;
       gl.viewport(0, 0, w, h);
-      gl.useProgram(this.auroraProg);
-      gl.uniform1f(this.auroraUniforms.time, timeSec);
-      gl.uniform1f(this.auroraUniforms.dark, dark);
-      gl.uniform1f(this.auroraUniforms.scroll, scroll);
-      gl.uniform2f(this.auroraUniforms.pointer, ptrX, ptrY);
+      gl.useProgram(this.prog);
+      gl.uniform1f(this.uniforms.onlyAurora, 1.0);
+      gl.uniform1f(this.uniforms.time, timeSec);
+      gl.uniform1f(this.uniforms.dark, dark);
+      gl.uniform1f(this.uniforms.scroll, scroll);
+      gl.uniform2f(this.uniforms.pointer, ptrX, ptrY);
+      gl.uniform1f(this.uniforms.hasSceneTex, 0.0);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       targetCtx.drawImage(this.canvas, 0, 0, w, h, 0, 0, w, h);
       return true;
@@ -611,6 +598,7 @@ const LG = (() => {
       gl.uniform1f(this.uniforms.dark, isDarkMode() ? 1.0 : 0.0);
       gl.uniform1f(this.uniforms.scroll, AuroraGL.scrollNorm);
       gl.uniform1f(this.uniforms.isFloating, isFloating ? 1.0 : 0.0);
+      gl.uniform1f(this.uniforms.onlyAurora, 0.0);
       gl.uniform2f(this.uniforms.pointer, ptrX, ptrY);
       gl.uniform4f(this.uniforms.pill, pill.cx, pill.cy, pill.hw, pill.hh);
       gl.uniform1f(this.uniforms.pillActive, pillActive ? 1.0 : 0.0);
@@ -997,7 +985,7 @@ const LG = (() => {
     refreshAll,
     getStats: () => ({
       engine: SharedWebGL.gl ? 'webgl' : 'canvas2d-fallback',
-      auroraWebGL: Boolean(AuroraGL.active && SharedWebGL.auroraProg),
+      auroraWebGL: Boolean(AuroraGL.active && SharedWebGL.prog),
       activeLenses: activeEls.size,
       contextType: SharedWebGL.gl && typeof WebGL2RenderingContext !== 'undefined' && SharedWebGL.gl instanceof WebGL2RenderingContext
         ? 'webgl2'
