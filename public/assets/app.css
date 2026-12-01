@@ -2728,7 +2728,9 @@ select.field {
   flex-shrink: 0;
   padding: 7px 12px;
   border-bottom: 1px solid var(--hairline);
-  background: var(--surface-elevated);
+  background: color-mix(in srgb, var(--surface-elevated) 48%, transparent);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
 }
 
 .chat-sidebar-head strong {

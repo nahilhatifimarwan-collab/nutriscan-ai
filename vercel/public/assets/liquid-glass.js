@@ -76,7 +76,7 @@ const LG = (() => {
   `;
 
   const AURORA_FRAG = `
-    precision mediump float;
+    precision highp float;
     varying vec2 vUv;
     uniform float uTime;
     uniform float uDark;
@@ -87,8 +87,8 @@ const LG = (() => {
 
     void main() {
       vec3 col = evalAurora(vUv, uTime, uDark, uScroll);
-      float ptrGlow = exp(-length(vUv - uPointer) * 3.4);
-      col += (uDark > 0.5 ? vec3(0.16, 0.52, 0.36) : vec3(0.12, 0.38, 0.26)) * ptrGlow * 0.10;
+      float ptrGlow = exp(-length(vUv - uPointer) * 3.2);
+      col += (uDark > 0.5 ? vec3(0.18, 0.58, 0.40) : vec3(0.14, 0.42, 0.30)) * ptrGlow * 0.14;
       gl_FragColor = vec4(col, 1.0);
     }
   `;
@@ -294,6 +294,7 @@ const LG = (() => {
     const prog = gl.createProgram();
     gl.attachShader(prog, vs);
     gl.attachShader(prog, fs);
+    gl.bindAttribLocation(prog, 0, 'aPos');
     gl.linkProgram(prog);
     gl.deleteShader(vs);
     gl.deleteShader(fs);
@@ -307,22 +308,20 @@ const LG = (() => {
     return prog;
   }
 
-  function createQuadBuffer(gl, prog) {
+  function createQuadBuffer(gl) {
     const buf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-    const loc = gl.getAttribLocation(prog, 'aPos');
-    gl.enableVertexAttribArray(loc);
-    gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     return buf;
   }
 
   /* ── 1. Fullscreen Live WebGL Aurora Background ──────────── */
   const AuroraGL = {
     canvas: null,
-    gl: null,
-    prog: null,
-    uniforms: null,
+    ctx: null,
+    active: false,
     raf: 0,
     startTime: performance.now(),
     pointerX: 0.25,
@@ -333,6 +332,7 @@ const LG = (() => {
     init() {
       const host = document.querySelector('.aurora');
       if (!host || this.canvas || prefersRT() || prefersForcedColors()) return false;
+      if (!SharedWebGL.init() || !SharedWebGL.auroraProg) return false;
 
       const cv = document.createElement('canvas');
       cv.id = 'lg-aurora-gl';
@@ -346,31 +346,12 @@ const LG = (() => {
         display: 'block',
       });
 
-      const opts = { alpha: false, antialias: false, powerPreference: 'low-power', failIfMajorPerformanceCaveat: false };
-      const gl = cv.getContext('webgl2', opts) || cv.getContext('webgl', opts);
-      if (!gl) {
-        document.documentElement.dataset.lgStatus = 'no-webgl-ctx';
-        return false;
-      }
-
-      const prog = createProgram(gl, VERT_SRC, AURORA_FRAG);
-      if (!prog) {
-        document.documentElement.dataset.lgStatus = `aurora-shader-err:${lastGlError.slice(0, 80)}`;
-        return false;
-      }
-
-      gl.useProgram(prog);
-      createQuadBuffer(gl, prog);
+      const ctx = cv.getContext('2d', { alpha: false });
+      if (!ctx) return false;
 
       this.canvas = cv;
-      this.gl = gl;
-      this.prog = prog;
-      this.uniforms = {
-        time: gl.getUniformLocation(prog, 'uTime'),
-        dark: gl.getUniformLocation(prog, 'uDark'),
-        scroll: gl.getUniformLocation(prog, 'uScroll'),
-        pointer: gl.getUniformLocation(prog, 'uPointer'),
-      };
+      this.ctx = ctx;
+      this.active = true;
 
       host.innerHTML = '';
       host.appendChild(cv);
@@ -381,30 +362,30 @@ const LG = (() => {
     },
 
     resize() {
-      if (!this.canvas || !this.gl) return;
-      // Low render scale (0.45x) keeps GPU usage near zero for smooth ambient gradients
-      const w = Math.max(160, Math.round(window.innerWidth * 0.45));
-      const h = Math.max(160, Math.round(window.innerHeight * 0.45));
+      if (!this.canvas) return;
+      const w = Math.max(160, Math.round(window.innerWidth * 0.42));
+      const h = Math.max(160, Math.round(window.innerHeight * 0.42));
       if (this.canvas.width !== w || this.canvas.height !== h) {
         this.canvas.width = w;
         this.canvas.height = h;
       }
-      this.gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     },
 
     draw(now, force = false) {
-      if (!this.gl || !this.prog) return;
-      if (!force && now - this.lastPaint < 32) return; // ~30 FPS subtle liquid backdrop
+      if (!this.active || !this.canvas || !this.ctx) return;
+      if (!force && now - this.lastPaint < 34) return;
       this.lastPaint = now;
 
       const t = prefersRM() ? 1.5 : (now - this.startTime) * 0.001;
-      const gl = this.gl;
-      gl.useProgram(this.prog);
-      gl.uniform1f(this.uniforms.time, t);
-      gl.uniform1f(this.uniforms.dark, isDarkMode() ? 1.0 : 0.0);
-      gl.uniform1f(this.uniforms.scroll, this.scrollNorm);
-      gl.uniform2f(this.uniforms.pointer, this.pointerX, this.pointerY);
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      SharedWebGL.renderAurora(this.canvas, this.ctx, {
+        w: this.canvas.width,
+        h: this.canvas.height,
+        timeSec: t,
+        dark: isDarkMode() ? 1.0 : 0.0,
+        scroll: this.scrollNorm,
+        ptrX: this.pointerX,
+        ptrY: this.pointerY,
+      });
     },
 
     startLoop() {
@@ -506,6 +487,8 @@ const LG = (() => {
     canvas: null,
     gl: null,
     prog: null,
+    auroraProg: null,
+    auroraUniforms: null,
     sceneTex: null,
     uniforms: null,
     failed: false,
@@ -527,8 +510,8 @@ const LG = (() => {
         document.documentElement.dataset.lgStatus = `glass-shader-err:${lastGlError.slice(0, 80)}`;
         return false;
       }
-      gl.useProgram(prog);
-      createQuadBuffer(gl, prog);
+      const auroraProg = createProgram(gl, VERT_SRC, AURORA_FRAG);
+      createQuadBuffer(gl);
 
       const tex = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -540,7 +523,14 @@ const LG = (() => {
       this.canvas = cv;
       this.gl = gl;
       this.prog = prog;
+      this.auroraProg = auroraProg;
       this.sceneTex = tex;
+      this.auroraUniforms = auroraProg ? {
+        time: gl.getUniformLocation(auroraProg, 'uTime'),
+        dark: gl.getUniformLocation(auroraProg, 'uDark'),
+        scroll: gl.getUniformLocation(auroraProg, 'uScroll'),
+        pointer: gl.getUniformLocation(auroraProg, 'uPointer'),
+      } : null;
       this.uniforms = {
         size: gl.getUniformLocation(prog, 'uSize'),
         rect: gl.getUniformLocation(prog, 'uRect'),
@@ -557,6 +547,26 @@ const LG = (() => {
         sceneTex: gl.getUniformLocation(prog, 'uSceneTex'),
         hasSceneTex: gl.getUniformLocation(prog, 'uHasSceneTex'),
       };
+      return true;
+    },
+
+    renderAurora(targetCanvas, targetCtx, params) {
+      if (!this.gl || !this.auroraProg || !this.auroraUniforms) return false;
+      const { w, h, timeSec, dark, scroll, ptrX, ptrY } = params;
+      if (w <= 0 || h <= 0) return false;
+      if (this.canvas.width !== w || this.canvas.height !== h) {
+        this.canvas.width = w;
+        this.canvas.height = h;
+      }
+      const gl = this.gl;
+      gl.viewport(0, 0, w, h);
+      gl.useProgram(this.auroraProg);
+      gl.uniform1f(this.auroraUniforms.time, timeSec);
+      gl.uniform1f(this.auroraUniforms.dark, dark);
+      gl.uniform1f(this.auroraUniforms.scroll, scroll);
+      gl.uniform2f(this.auroraUniforms.pointer, ptrX, ptrY);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      targetCtx.drawImage(this.canvas, 0, 0, w, h, 0, 0, w, h);
       return true;
     },
 
@@ -953,8 +963,8 @@ const LG = (() => {
 
   function boot() {
     if (prefersForcedColors()) return;
-    const auroraOk = AuroraGL.init();
     const glassOk = SharedWebGL.init();
+    const auroraOk = glassOk ? AuroraGL.init() : false;
     if (glassOk) {
       const isGl2 = typeof WebGL2RenderingContext !== 'undefined' && SharedWebGL.gl instanceof WebGL2RenderingContext;
       document.documentElement.dataset.lgStatus = `${isGl2 ? 'webgl2' : 'webgl1'}-${auroraOk ? 'ok' : 'lens-only'}`;
@@ -987,7 +997,7 @@ const LG = (() => {
     refreshAll,
     getStats: () => ({
       engine: SharedWebGL.gl ? 'webgl' : 'canvas2d-fallback',
-      auroraWebGL: Boolean(AuroraGL.gl),
+      auroraWebGL: Boolean(AuroraGL.active && SharedWebGL.auroraProg),
       activeLenses: activeEls.size,
       contextType: SharedWebGL.gl && typeof WebGL2RenderingContext !== 'undefined' && SharedWebGL.gl instanceof WebGL2RenderingContext
         ? 'webgl2'
