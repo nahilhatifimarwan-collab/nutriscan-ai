@@ -3463,13 +3463,13 @@ body.ob-open .chat-panel {
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  .tabbar, .modal-sheet, .chat-panel, .scan-cta, .ob-panel, .topbar.is-scrolled, .card, .hero, .glass {
-    background: var(--surface-solid) !important;
-    -webkit-backdrop-filter: none !important;
-    backdrop-filter: none !important;
+  :root, [data-mode="dark"] {
+    --surface-card: rgba(22, 27, 25, 0.86);
+    --surface-glass: rgba(14, 20, 18, 0.44);
   }
-  .lg-gl-canvas, #lg-aurora-gl {
-    display: none !important;
+  [data-mode="light"] {
+    --surface-card: rgba(255, 255, 255, 0.88);
+    --surface-glass: rgba(246, 250, 248, 0.54);
   }
 }
 

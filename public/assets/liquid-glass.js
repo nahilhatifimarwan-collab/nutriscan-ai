@@ -324,9 +324,9 @@ const LG = (() => {
       const host = document.querySelector('.aurora');
       if (!host) { document.documentElement.dataset.lgAuroraFail = 'no-host'; return false; }
       if (this.canvas) return true;
-      if (prefersRT()) { document.documentElement.dataset.lgAuroraFail = 'reduced-transparency'; return false; }
       if (prefersForcedColors()) { document.documentElement.dataset.lgAuroraFail = 'forced-colors'; return false; }
       if (!SharedWebGL.init() || !SharedWebGL.prog) { document.documentElement.dataset.lgAuroraFail = 'no-prog'; return false; }
+      delete document.documentElement.dataset.lgAuroraFail;
 
       const cv = document.createElement('canvas');
       cv.id = 'lg-aurora-gl';
@@ -729,7 +729,7 @@ const LG = (() => {
     }
 
     draw() {
-      if (!this.alive || prefersForcedColors() || prefersRT()) {
+      if (!this.alive || prefersForcedColors()) {
         if (this.ctx && this.canvas.width) {
           this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
         }
@@ -866,7 +866,7 @@ const LG = (() => {
   let ptrRAF = 0;
   let lastPtr = null;
   document.addEventListener('pointermove', (e) => {
-    if (prefersRM() || prefersForcedColors() || prefersRT()) return;
+    if (prefersRM() || prefersForcedColors()) return;
     lastPtr = e;
     if (!ptrRAF) {
       ptrRAF = requestAnimationFrame(() => {
@@ -884,7 +884,7 @@ const LG = (() => {
 
   let scrollRAF = 0;
   window.addEventListener('scroll', () => {
-    if (prefersForcedColors() || prefersRT()) return;
+    if (prefersForcedColors()) return;
     const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
     AuroraGL.scrollNorm = Math.min(1, Math.max(0, window.scrollY / maxScroll));
     SceneSampler.dirty = true;
