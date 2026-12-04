@@ -70,8 +70,12 @@ export function isOriginAllowed(req, candidate) {
 export function setSecurityHeaders(req, res) {
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
+  res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  res.setHeader('Pragma', 'no-cache');
   res.setHeader('Vary', 'Origin');
   const origin = parseOrigin(req?.headers?.origin);
   if (origin && isOriginAllowed(req, origin)) {
@@ -80,7 +84,8 @@ export function setSecurityHeaders(req, res) {
 }
 
 export function getClientIp(req) {
-  const raw = req?.headers?.['x-real-ip']
+  const raw = req?.headers?.['x-vercel-forwarded-for']
+    || req?.headers?.['x-real-ip']
     || req?.headers?.['x-forwarded-for']
     || req?.socket?.remoteAddress
     || '';
@@ -108,7 +113,7 @@ export function checkRate(key, { limit, windowMs }) {
 export function sanitizeText(value, maxLength) {
   if (typeof value !== 'string') return '';
   return value
-    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, ' ')
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u00AD\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, maxLength);
@@ -207,6 +212,12 @@ export async function guardEndpoint(req, res, {
     return null;
   }
 
+  const secFetchSite = String(req?.headers?.['sec-fetch-site'] || '').trim().toLowerCase();
+  if (secFetchSite === 'cross-site') {
+    res.status(403).json({ error: { code: 'forbidden_origin', message: 'Origen de la petición no permitido.' } });
+    return null;
+  }
+
   const origin = req?.headers?.origin;
   const referer = req?.headers?.referer;
   if (!origin && !referer) {
@@ -220,6 +231,17 @@ export async function guardEndpoint(req, res, {
   }
 
   const ip = getClientIp(req);
+  const globalBurst = checkRate(`global:${rateScope}:b`, { limit: Math.max(burstLimit * 20, 120), windowMs: 60_000 });
+  if (!globalBurst.allowed) {
+    res.setHeader('Retry-After', String(globalBurst.retryAfter));
+    res.status(429).json({
+      error: {
+        code: 'rate_limited',
+        message: `Has alcanzado el límite de consultas por minuto. Reintenta en ${globalBurst.retryAfter} segundos.`,
+      },
+    });
+    return null;
+  }
   const burst = checkRate(`${rateScope}:b:${ip}`, { limit: burstLimit, windowMs: 60_000 });
   if (!burst.allowed) {
     res.setHeader('Retry-After', String(burst.retryAfter));

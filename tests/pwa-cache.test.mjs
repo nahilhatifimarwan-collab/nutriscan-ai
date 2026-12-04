@@ -38,7 +38,8 @@ function createMockRes() {
 test('PWA manifest meets standalone native config, theme colors, shortcuts and CSP', async () => {
   const manifest = JSON.parse(await readFile(path.join(ROOT, 'public/manifest.webmanifest'), 'utf8'));
   const vercelCfg = JSON.parse(await readFile(path.join(ROOT, 'vercel/vercel.json'), 'utf8'));
-  const csp = vercelCfg.routes?.[0]?.headers?.['Content-Security-Policy'] || '';
+  const hdrs = vercelCfg.routes?.[0]?.headers || {};
+  const csp = hdrs['Content-Security-Policy'] || '';
 
   assert.equal(manifest.display, 'standalone');
   assert.equal(manifest.orientation, 'portrait');
@@ -51,6 +52,9 @@ test('PWA manifest meets standalone native config, theme colors, shortcuts and C
   assert.ok(urls.includes('./?action=coach'));
   assert.ok(csp.includes("manifest-src 'self'"));
   assert.ok(csp.includes("img-src 'self'"));
+  assert.ok(csp.includes('upgrade-insecure-requests'));
+  assert.equal(hdrs['Cross-Origin-Resource-Policy'], 'same-origin');
+  assert.equal(hdrs['X-Permitted-Cross-Domain-Policies'], 'none');
 });
 
 test('SHA-256 photo hash dedup key and pure portion multiplier remain drift-free', async () => {

@@ -2,7 +2,13 @@
  * Shared helpers: formatting, nutrition math and import normalization.
  */
 
-export const VERSION = '7.7.0';
+export const VERSION = '7.8.0';
+export const SAFE_PROFILE_ID = /^[A-Za-z0-9_-]{1,48}$/;
+
+export function sanitizeProfileId(value, fallback = 'default') {
+  const clean = String(value || '').trim();
+  return SAFE_PROFILE_ID.test(clean) ? clean : fallback;
+}
 export const VIEWS = ['home', 'scanner', 'history', 'coach', 'settings'];
 export const MEAL_TYPES = ['Desayuno', 'Comida', 'Merienda', 'Cena', 'Otro'];
 export const NUTRIENT_KEYS = [
@@ -377,4 +383,141 @@ export function scaleItemWithMultiplier(item, baseline, multiplier) {
     }
   }
   return item;
+}
+
+function bytesToBase64(bytes) {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 1) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin);
+}
+
+function base64ToBytes(str) {
+  const clean = String(str || '').replace(/\s+/g, '');
+  const bin = atob(clean);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i += 1) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+function getSubtleCrypto() {
+  const c = globalThis.crypto?.subtle;
+  if (!c) throw new Error('WebCrypto no está disponible en este entorno seguro.');
+  return c;
+}
+
+function randomSaltBytes(len = 16) {
+  const bytes = new Uint8Array(len);
+  globalThis.crypto.getRandomValues(bytes);
+  return bytes;
+}
+
+export async function derivePinHash(pin, saltBase64, iterations = 150_000) {
+  const subtle = getSubtleCrypto();
+  const rawPin = new TextEncoder().encode(String(pin ?? ''));
+  const salt = base64ToBytes(saltBase64);
+  const key = await subtle.importKey('raw', rawPin, 'PBKDF2', false, ['deriveBits']);
+  const bits = await subtle.deriveBits(
+    { name: 'PBKDF2', salt, iterations, hash: 'SHA-256' },
+    key,
+    256,
+  );
+  return bytesToBase64(new Uint8Array(bits));
+}
+
+export async function createPinRecord(pin) {
+  const cleanPin = String(pin ?? '').trim();
+  if (cleanPin.length < 4 || cleanPin.length > 32) {
+    throw new Error('PIN must be 4-32 characters.');
+  }
+  const salt = bytesToBase64(randomSaltBytes(16));
+  const iterations = 150_000;
+  const pinHash = await derivePinHash(cleanPin, salt, iterations);
+  return {
+    pinHash,
+    pinSalt: salt,
+    pinIterations: iterations,
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+export async function verifyPinRecord(pin, record) {
+  if (!record?.pinHash || !record?.pinSalt) return true;
+  const candidateHash = await derivePinHash(
+    String(pin ?? '').trim(),
+    record.pinSalt,
+    Number(record.pinIterations) || 150_000,
+  );
+  const a = base64ToBytes(candidateHash);
+  const b = base64ToBytes(record.pinHash);
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i += 1) diff |= a[i] ^ b[i];
+  return diff === 0;
+}
+
+export async function encryptJsonPayload(payload, passphrase) {
+  const pass = String(passphrase ?? '');
+  if (pass.length < 4) throw new Error('Passphrase must be at least 4 characters.');
+  const subtle = getSubtleCrypto();
+  const salt = randomSaltBytes(16);
+  const iv = randomSaltBytes(12);
+  const iterations = 210_000;
+  const keyMaterial = await subtle.importKey(
+    'raw',
+    new TextEncoder().encode(pass),
+    'PBKDF2',
+    false,
+    ['deriveKey'],
+  );
+  const aesKey = await subtle.deriveKey(
+    { name: 'PBKDF2', salt, iterations, hash: 'SHA-256' },
+    keyMaterial,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt'],
+  );
+  const encoded = new TextEncoder().encode(JSON.stringify(payload));
+  const cipherBuffer = await subtle.encrypt({ name: 'AES-GCM', iv }, aesKey, encoded);
+  return {
+    app: 'NutriScan AI',
+    format: 'nutriscan-encrypted-backup',
+    version: 3,
+    kdf: 'PBKDF2-SHA256',
+    iterations,
+    cipher: 'AES-GCM',
+    salt: bytesToBase64(salt),
+    iv: bytesToBase64(iv),
+    ciphertext: bytesToBase64(new Uint8Array(cipherBuffer)),
+    exportedAt: new Date().toISOString(),
+  };
+}
+
+export async function decryptJsonPayload(envelope, passphrase) {
+  if (!envelope || envelope.format !== 'nutriscan-encrypted-backup' || !envelope.ciphertext) {
+    throw new Error('Encrypted backup format invalid.');
+  }
+  const subtle = getSubtleCrypto();
+  const salt = base64ToBytes(envelope.salt);
+  const iv = base64ToBytes(envelope.iv);
+  const iterations = Math.min(500_000, Math.max(100_000, Number(envelope.iterations) || 210_000));
+  const keyMaterial = await subtle.importKey(
+    'raw',
+    new TextEncoder().encode(String(passphrase ?? '')),
+    'PBKDF2',
+    false,
+    ['deriveKey'],
+  );
+  const aesKey = await subtle.deriveKey(
+    { name: 'PBKDF2', salt, iterations, hash: 'SHA-256' },
+    keyMaterial,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['decrypt'],
+  );
+  const plainBuf = await subtle.decrypt(
+    { name: 'AES-GCM', iv },
+    aesKey,
+    base64ToBytes(envelope.ciphertext),
+  );
+  return safeJsonParse(new TextDecoder().decode(plainBuf));
 }

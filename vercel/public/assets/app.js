@@ -49,6 +49,9 @@ import {
   sortMeals,
   fmt,
   safeJsonParse,
+  sanitizeProfileId,
+  createPinRecord,
+  verifyPinRecord,
 } from './core.js';
 import {
   emptyState,
@@ -1196,6 +1199,7 @@ function bindShell() {
   });
 
   $('#profileSwitcherBtn')?.addEventListener('click', openProfileSwitcher);
+  $('#lockProfileBtn')?.addEventListener('click', lockActiveProfile);
   $('#barcodeBtn')?.addEventListener('click', openBarcodeScanner);
   $('#labelBtn')?.addEventListener('click', openLabelScanner);
   $('#favoriteDraftBtn')?.addEventListener('click', saveCurrentDraftAsFavorite);
@@ -1379,6 +1383,234 @@ function registerServiceWorker() {
     .catch((error) => console.warn('[nutriscan] service worker registration failed', error));
 }
 
+/* -- Security PIN Lock & AES-256 Backup Dialog ------------ */
+const SESSION_UNLOCK_KEY = 'nutriscan_unlocked_profiles_v1';
+const SESSION_PIN_FAIL_KEY = 'nutriscan_pin_failures_v1';
+let unlockedProfiles = (() => {
+  try {
+    const raw = sessionStorage.getItem(SESSION_UNLOCK_KEY);
+    const list = raw ? safeJsonParse(raw) : [];
+    return new Set(Array.isArray(list) ? list.map((id) => sanitizeProfileId(id, '')) : []);
+  } catch {
+    return new Set();
+  }
+})();
+
+function saveUnlockedSession() {
+  try {
+    sessionStorage.setItem(SESSION_UNLOCK_KEY, JSON.stringify([...unlockedProfiles].filter(Boolean)));
+  } catch { /* ignore */ }
+}
+
+function readPinFailMap() {
+  try {
+    const raw = sessionStorage.getItem(SESSION_PIN_FAIL_KEY);
+    const parsed = raw ? safeJsonParse(raw) : {};
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function writePinFailMap(map) {
+  try { sessionStorage.setItem(SESSION_PIN_FAIL_KEY, JSON.stringify(map)); } catch { /* ignore */ }
+}
+
+function isProfileLocked(profile) {
+  return Boolean(profile?.pinHash && profile?.pinSalt) && !unlockedProfiles.has(profile.id);
+}
+
+function syncSecurityButtons() {
+  const hasPin = Boolean(activeProfile()?.pinHash && activeProfile()?.pinSalt);
+  const topBtn = $('#lockProfileBtn');
+  if (topBtn) topBtn.hidden = !hasPin;
+  const setBtn = $('#lockProfileSettingsBtn');
+  if (setBtn) setBtn.hidden = !hasPin;
+}
+
+function openSecurityDialog(opts = {}) {
+  return new Promise((resolve) => {
+    const modal = $('#authModal');
+    const titleEl = $('#authModalTitle');
+    const subEl = $('#authModalSub');
+    const inputEl = $('#authModalInput');
+    const errEl = $('#authModalError');
+    const primaryBtn = $('#authModalPrimaryBtn');
+    const secondaryBtn = $('#authModalSecondaryBtn');
+    const cancelBtn = $('#authModalCancelBtn');
+    const closeBtn = $('#authCloseBtn');
+    const form = $('#authModalForm');
+    if (!modal || !form || !inputEl) {
+      resolve({ action: 'cancel' });
+      return;
+    }
+
+    const lang = state.language || getSavedLang();
+    const { mode = 'pin-unlock', profile = null, envelope = null, dismissible = true } = opts;
+
+    errEl.hidden = true;
+    errEl.textContent = '';
+    inputEl.value = '';
+    secondaryBtn.hidden = mode !== 'backup-encrypt';
+    cancelBtn.hidden = !dismissible;
+    if (closeBtn) closeBtn.hidden = !dismissible;
+    const backdrop = modal.querySelector('.modal-backdrop');
+    if (backdrop) backdrop.style.pointerEvents = dismissible ? 'auto' : 'none';
+
+    if (mode === 'pin-unlock') {
+      titleEl.textContent = t('pin_unlock_title', lang);
+      subEl.textContent = t('pin_unlock_sub', lang, { name: profile?.name || t('profile_default_name', lang) });
+      inputEl.placeholder = 'PIN';
+      inputEl.inputMode = 'numeric';
+      primaryBtn.textContent = t('pin_unlock_btn', lang);
+    } else if (mode === 'backup-encrypt') {
+      titleEl.textContent = t('backup_encrypt_title', lang);
+      subEl.textContent = t('backup_encrypt_sub', lang);
+      inputEl.placeholder = t('backup_pass_placeholder', lang);
+      inputEl.inputMode = 'text';
+      primaryBtn.textContent = t('backup_encrypt_btn', lang);
+      secondaryBtn.textContent = t('backup_plain_btn', lang);
+    } else {
+      titleEl.textContent = t('backup_decrypt_title', lang);
+      subEl.textContent = t('backup_decrypt_sub', lang);
+      inputEl.placeholder = t('backup_pass_placeholder', lang);
+      inputEl.inputMode = 'text';
+      primaryBtn.textContent = t('backup_decrypt_btn', lang);
+    }
+
+    let settled = false;
+    const finish = (result) => {
+      if (settled) return;
+      settled = true;
+      form.removeEventListener('submit', onSubmit);
+      secondaryBtn.removeEventListener('click', onSecondary);
+      cancelBtn.removeEventListener('click', onCancel);
+      closeBtn?.removeEventListener('click', onCancel);
+      backdrop?.removeEventListener('click', onBackdrop);
+      modal.hidden = true;
+      document.body.style.overflow = '';
+      if (backdrop) backdrop.style.pointerEvents = '';
+      resolve(result);
+    };
+
+    const showErr = (msg) => {
+      errEl.textContent = msg;
+      errEl.hidden = false;
+    };
+
+    const onCancel = () => {
+      if (!dismissible) return;
+      finish({ action: 'cancel' });
+    };
+
+    const onBackdrop = () => {
+      if (dismissible) finish({ action: 'cancel' });
+    };
+
+    const onSecondary = () => finish({ action: 'plain' });
+
+    const onSubmit = async (e) => {
+      e.preventDefault();
+      errEl.hidden = true;
+      const val = inputEl.value;
+
+      if (mode === 'backup-encrypt') {
+        if (String(val).trim().length < 4) {
+          showErr(t('pass_too_short_err', lang));
+          return;
+        }
+        finish({ action: 'primary', value: val });
+        return;
+      }
+
+      if (mode === 'backup-decrypt') {
+        if (!val) {
+          showErr(t('pass_too_short_err', lang));
+          return;
+        }
+        primaryBtn.disabled = true;
+        try {
+          const { decryptJsonPayload } = await import('./core.js');
+          const decryptedPayload = await decryptJsonPayload(envelope, val);
+          finish({ action: 'decrypted', payload: decryptedPayload });
+        } catch {
+          showErr(t('backup_decrypt_err', lang));
+        } finally {
+          primaryBtn.disabled = false;
+        }
+        return;
+      }
+
+      // pin-unlock mode with brute-force cooldown
+      const failMap = readPinFailMap();
+      const pid = sanitizeProfileId(profile?.id, 'default');
+      const rec = failMap[pid] || { count: 0, until: 0 };
+      const now = Date.now();
+      if (rec.until > now) {
+        const secs = Math.ceil((rec.until - now) / 1000);
+        showErr(t('pin_locked_err', lang, { s: secs }));
+        return;
+      }
+
+      primaryBtn.disabled = true;
+      try {
+        const ok = await verifyPinRecord(val, profile);
+        if (ok) {
+          delete failMap[pid];
+          writePinFailMap(failMap);
+          unlockedProfiles.add(pid);
+          saveUnlockedSession();
+          finish({ action: 'unlocked' });
+        } else {
+          rec.count += 1;
+          if (rec.count >= 5) {
+            rec.until = Date.now() + 30_000;
+            rec.count = 0;
+          }
+          failMap[pid] = rec;
+          writePinFailMap(failMap);
+          inputEl.value = '';
+          if (rec.until > Date.now()) {
+            showErr(t('pin_locked_err', lang, { s: 30 }));
+          } else {
+            showErr(t('pin_wrong_err', lang));
+          }
+        }
+      } finally {
+        primaryBtn.disabled = false;
+      }
+    };
+
+    form.addEventListener('submit', onSubmit);
+    secondaryBtn.addEventListener('click', onSecondary);
+    cancelBtn.addEventListener('click', onCancel);
+    closeBtn?.addEventListener('click', onCancel);
+    backdrop?.addEventListener('click', onBackdrop);
+
+    modal.hidden = false;
+    document.body.style.overflow = 'hidden';
+    setTimeout(() => inputEl.focus(), 60);
+  });
+}
+
+async function lockActiveProfile() {
+  const prof = activeProfile();
+  if (!prof?.pinHash || !prof?.pinSalt) return;
+  unlockedProfiles.delete(prof.id);
+  saveUnlockedSession();
+  document.body.classList.add('account-locked');
+  toast(t('pin_locked_toast', state.language));
+  const res = await openSecurityDialog({ mode: 'pin-unlock', profile: prof, dismissible: false });
+  if (res.action === 'unlocked') {
+    document.body.classList.remove('account-locked');
+    toast(t('pin_unlocked_toast', state.language));
+  }
+}
+
+window.openSecurityDialog = openSecurityDialog;
+window.lockActiveProfile = lockActiveProfile;
+window.syncSecurityButtons = syncSecurityButtons;
+
 /* -- Profiles (Local multi-user switcher) ----------------- */
 const PROFILE_AVATARS = ['T', 'A', 'M', 'C', 'L', '✦', '▲', '◈', '●', '■', '◆', '○'];
 
@@ -1403,15 +1635,23 @@ function renderProfileSwitcher() {
   const lang = state.language;
   const activeId = state.activeProfileId || getActiveProfileId();
   const tiles = state.profiles.map((profile) => {
+    const safeId = sanitizeProfileId(profile.id, 'default');
     const raw = String(profile.avatar || '').trim();
     const isEmoji = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(raw);
     const tileAvatar = (!raw || isEmoji) ? ((profile.name || t('default_you', lang)).trim().charAt(0).toUpperCase() || 'T') : raw;
+    const hasPin = Boolean(profile.pinHash && profile.pinSalt);
     return `
-    <button type="button" class="profile-tile ${profile.id === activeId ? 'active' : ''}" data-profile-id="${profile.id}">
-      <span class="profile-tile-avatar">${esc(tileAvatar)}</span>
-      <span class="profile-tile-name">${esc(profile.name || t('profile_default_name', lang))}</span>
-      ${profile.id === activeId ? `<span class="profile-tile-badge">${esc(t('profile_active_badge', lang))}</span>` : ''}
-    </button>
+    <div class="profile-tile-wrap" style="position:relative;display:grid">
+      <button type="button" class="icon-btn profile-edit-mini" data-profile-edit="${esc(safeId)}" aria-label="${esc(t('edit_btn', lang))} ${esc(profile.name || '')}">
+        <svg class="ico"><use href="#i-edit"></use></svg>
+      </button>
+      <button type="button" class="profile-tile ${safeId === activeId ? 'active' : ''}" data-profile-id="${esc(safeId)}">
+        <span class="profile-tile-avatar">${esc(tileAvatar)}</span>
+        <span class="profile-tile-name">${esc(profile.name || t('profile_default_name', lang))}</span>
+        ${hasPin ? `<span class="profile-tile-lock"><svg class="ico"><use href="#i-lock"></use></svg>${esc(t('pin_badge_protected', lang))}</span>` : ''}
+        ${safeId === activeId ? `<span class="profile-tile-badge">${esc(t('profile_active_badge', lang))}</span>` : ''}
+      </button>
+    </div>
   `;
   }).join('');
   container.innerHTML = `
@@ -1428,21 +1668,45 @@ function renderProfileSwitcher() {
   for (const button of container.querySelectorAll('[data-profile-id]')) {
     button.addEventListener('click', () => switchProfile(button.dataset.profileId));
   }
+  for (const editBtn of container.querySelectorAll('[data-profile-edit]')) {
+    editBtn.addEventListener('click', async (event) => {
+      event.stopPropagation();
+      const targetId = sanitizeProfileId(editBtn.dataset.profileEdit, '');
+      const prof = state.profiles.find((p) => p.id === targetId);
+      if (!prof) return;
+      if (isProfileLocked(prof)) {
+        const res = await openSecurityDialog({ mode: 'pin-unlock', profile: prof, dismissible: true });
+        if (res.action !== 'unlocked') return;
+      }
+      openProfileEditor(prof);
+    });
+  }
   const addButton = container.querySelector('[data-profile-add]');
   if (addButton) addButton.addEventListener('click', () => openProfileEditor(null));
 }
 
 async function switchProfile(id) {
-  if (!id || id === state.activeProfileId) {
+  const safeId = sanitizeProfileId(id, '');
+  if (!safeId || safeId === state.activeProfileId) {
     closeProfileSwitcher();
     return;
   }
+  const target = state.profiles.find((p) => p.id === safeId) || await getProfile(safeId);
+  if (isProfileLocked(target)) {
+    closeProfileSwitcher();
+    const res = await openSecurityDialog({ mode: 'pin-unlock', profile: target, dismissible: true });
+    if (res.action !== 'unlocked') return;
+    document.body.classList.remove('account-locked');
+  } else {
+    document.body.classList.remove('account-locked');
+  }
   resetProfileAbort();
   scanner?.reset?.();
-  setActiveProfile(id);
-  state.activeProfileId = id;
-  await setMeta('activeProfile', id);
+  setActiveProfile(safeId);
+  state.activeProfileId = safeId;
+  await setMeta('activeProfile', safeId);
   await loadData();
+  syncSecurityButtons();
   renderHeader();
   renderHome();
   renderHistory();
@@ -1470,6 +1734,7 @@ function openProfileEditor(existing) {
   if (!editor) return;
   const lang = state.language;
   const profile = existing || { id: '', name: '', avatar: PROFILE_AVATARS[0] };
+  const hasExistingPin = Boolean(existing?.pinHash && existing?.pinSalt);
   editor.hidden = false;
   editor.innerHTML = `
     <div class="profile-editor">
@@ -1479,8 +1744,14 @@ function openProfileEditor(existing) {
       <p class="field-label" style="margin-top:10px">${esc(t('avatar_label', lang))}</p>
       <div class="avatar-grid">
         ${PROFILE_AVATARS.map((avatar) => `
-          <button type="button" class="avatar-option ${avatar === (profile.avatar || PROFILE_AVATARS[0]) ? 'active' : ''}" data-avatar="${avatar}">${avatar}</button>
+          <button type="button" class="avatar-option ${avatar === (profile.avatar || PROFILE_AVATARS[0]) ? 'active' : ''}" data-avatar="${esc(avatar)}">${esc(avatar)}</button>
         `).join('')}
+      </div>
+      <div class="pin-box">
+        <p class="field-label" style="margin:0">${esc(t('pin_section_title', lang))}</p>
+        ${hasExistingPin ? `<input class="field" id="profilePinCurrent" type="password" inputmode="numeric" maxlength="32" autocomplete="off" placeholder="${esc(t('pin_current_placeholder', lang))}">` : ''}
+        <input class="field" id="profilePinNew" type="password" inputmode="numeric" maxlength="32" autocomplete="off" placeholder="${esc(t('pin_set_placeholder', lang))}">
+        ${hasExistingPin ? `<label class="pin-check"><input type="checkbox" id="profilePinRemove"> <span>${esc(t('pin_remove_label', lang))}</span></label>` : ''}
       </div>
       <div class="profile-editor-actions">
         <button class="btn btn-primary btn-sm" type="button" id="profileEditorSave">${esc(t('save_btn', lang))}</button>
@@ -1503,15 +1774,53 @@ function openProfileEditor(existing) {
   editor.querySelector('#profileEditorSave')?.addEventListener('click', async () => {
     const name = cleanText(editor.querySelector('#profileEditorName')?.value || '', 40);
     if (!name) { toast(t('profile_need_name', state.language), 'error'); return; }
-    const id = existing?.id || uid('profile');
-    const record = { id, name, avatar: selectedAvatar, createdAt: existing?.createdAt || new Date().toISOString() };
+    const newPin = String(editor.querySelector('#profilePinNew')?.value || '').trim();
+    const currentPin = String(editor.querySelector('#profilePinCurrent')?.value || '').trim();
+    const removePin = Boolean(editor.querySelector('#profilePinRemove')?.checked);
+
+    let pinFields = hasExistingPin
+      ? { pinHash: existing.pinHash, pinSalt: existing.pinSalt, pinIterations: existing.pinIterations }
+      : {};
+
+    if (newPin || removePin) {
+      if (hasExistingPin) {
+        const verified = await verifyPinRecord(currentPin, existing);
+        if (!verified) {
+          toast(t('pin_current_wrong_err', state.language), 'error');
+          return;
+        }
+      }
+      if (removePin) {
+        pinFields = {};
+      } else {
+        if (newPin.length < 4) {
+          toast(t('pin_too_short_err', state.language), 'error');
+          return;
+        }
+        pinFields = await createPinRecord(newPin);
+      }
+    }
+
+    const id = existing?.id ? sanitizeProfileId(existing.id) : uid('profile');
+    const record = {
+      id,
+      name,
+      avatar: selectedAvatar,
+      createdAt: existing?.createdAt || new Date().toISOString(),
+      ...pinFields,
+    };
     try {
       await saveProfile(record);
+      if (record.pinHash) {
+        unlockedProfiles.add(id);
+        saveUnlockedSession();
+      }
       if (!state.profiles.some((p) => p.id === id)) state.profiles.push(record);
       else {
         const idx = state.profiles.findIndex((p) => p.id === id);
         if (idx >= 0) state.profiles[idx] = record;
       }
+      syncSecurityButtons();
       if (!existing) {
         await switchProfile(id);
       } else {
@@ -1532,6 +1841,8 @@ function openProfileEditor(existing) {
       if (!window.confirm(t('profile_delete_confirm', state.language, { name: existing.name }))) return;
       try {
         await deleteProfile(existing.id);
+        unlockedProfiles.delete(existing.id);
+        saveUnlockedSession();
         state.profiles = state.profiles.filter((p) => p.id !== existing.id);
         if (state.activeProfileId === existing.id) {
           await switchProfile(state.profiles[0].id);
@@ -1933,6 +2244,17 @@ window.renderFastingStatus = renderFastingStatus;
 window.renderFavorites = renderFavorites;
 window.renderWellness = renderWellness;
 /* -- History chart (calories per day) ----------------------- */
+function getThemeChartPalette() {
+  const styles = getComputedStyle(document.documentElement);
+  return {
+    accent: styles.getPropertyValue('--accent').trim() || '#38B27A',
+    accentStrong: styles.getPropertyValue('--accent-strong').trim() || '#2E9B69',
+    muted: styles.getPropertyValue('--muted').trim() || '#9CA39E',
+    hairline: styles.getPropertyValue('--hairline').trim() || 'rgba(236, 234, 227, 0.14)',
+    bgMain: styles.getPropertyValue('--bg-main').trim() || '#0E1110',
+  };
+}
+
 function renderHistoryChart(filtered, start) {
   const canvas = $('#historyChart');
   if (!canvas) return;
@@ -1940,12 +2262,8 @@ function renderHistoryChart(filtered, start) {
   const width = canvas.width;
   const height = canvas.height;
   ctx.clearRect(0, 0, width, height);
+  const pal = getThemeChartPalette();
 
-  // Build per-day calorie map for the range.
-  const days = [];
-  const now = new Date();
-  const dayCount = start ? 7 : 30; // fallback
-  // Determine range days from filtered + start
   const map = new Map();
   for (const meal of filtered || []) {
     const cals = computeTotals(meal.items).calories;
@@ -1953,38 +2271,60 @@ function renderHistoryChart(filtered, start) {
   }
   const dates = [...map.keys()].sort();
   if (!dates.length) {
-    ctx.fillStyle = 'rgba(148,163,184,0.6)';
-    ctx.font = '13px system-ui';
+    ctx.fillStyle = pal.muted;
+    ctx.font = '13px Figtree, system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(t('no_chart_data', state.language), width / 2, height / 2);
     return;
   }
 
-  const max = Math.max(...dates.map((d) => map.get(d)), 1);
+  const goalKcal = state.goals?.calories || 2000;
+  const max = Math.max(...dates.map((d) => map.get(d)), goalKcal * 0.4, 1);
   const padding = 24;
-  const barWidth = Math.max(4, (width - padding * 2) / dates.length - 4);
+  const plotH = height - padding * 2;
+  const barWidth = Math.max(6, (width - padding * 2) / dates.length - 6);
   const step = (width - padding * 2) / dates.length;
 
-  // axis
-  ctx.strokeStyle = 'rgba(148,163,184,0.25)';
+  // Baseline axis
+  ctx.strokeStyle = pal.hairline;
+  ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(padding, height - padding);
   ctx.lineTo(width - padding, height - padding);
   ctx.stroke();
 
+  // Subtle dashed calorie goal guide line
+  if (goalKcal <= max * 1.1) {
+    const goalY = height - padding - (Math.min(goalKcal, max) / max) * plotH;
+    ctx.save();
+    ctx.setLineDash([4, 4]);
+    ctx.strokeStyle = pal.muted;
+    ctx.globalAlpha = 0.45;
+    ctx.beginPath();
+    ctx.moveTo(padding, goalY);
+    ctx.lineTo(width - padding, goalY);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   dates.forEach((date, i) => {
     const value = map.get(date);
-    const barHeight = ((value / max) * (height - padding * 2));
+    const barHeight = Math.max(2, (value / max) * plotH);
     const x = padding + i * step + (step - barWidth) / 2;
     const y = height - padding - barHeight;
     const gradient = ctx.createLinearGradient(0, y, 0, height - padding);
-    gradient.addColorStop(0, '#3b82f6');
-    gradient.addColorStop(1, '#1d4ed8');
+    gradient.addColorStop(0, pal.accent);
+    gradient.addColorStop(1, pal.accentStrong);
     ctx.fillStyle = gradient;
-    ctx.fillRect(x, y, barWidth, barHeight);
-    // label
-    ctx.fillStyle = 'rgba(148,163,184,0.7)';
-    ctx.font = '9px system-ui';
+    ctx.beginPath();
+    if (typeof ctx.roundRect === 'function') {
+      ctx.roundRect(x, y, barWidth, barHeight, [Math.min(5, barWidth * 0.4), Math.min(5, barWidth * 0.4), 0, 0]);
+    } else {
+      ctx.rect(x, y, barWidth, barHeight);
+    }
+    ctx.fill();
+    ctx.fillStyle = pal.muted;
+    ctx.font = '9px DM Mono, ui-monospace, monospace';
     ctx.textAlign = 'center';
     ctx.fillText(date.slice(5), x + barWidth / 2, height - 6);
   });
@@ -2687,8 +3027,8 @@ function renderWeightHistory() {
     } else {
       list.innerHTML = history.slice().reverse().slice(0, 8).map((entry) => `
         <li class="coach-insight">
-          <strong>${entry.weight.toFixed(1)} kg</strong> · ${entry.date}
-          <button class="chip chip-quiet fav-remove" type="button" data-del-weight="${entry.date}" aria-label="${esc(t('weight_delete_aria', lang))}"><svg class="ico" aria-hidden="true"><use href="#i-close"></use></svg></button>
+          <strong>${entry.weight.toFixed(1)} kg</strong> · ${esc(entry.date)}
+          <button class="chip chip-quiet fav-remove" type="button" data-del-weight="${esc(entry.date)}" aria-label="${esc(t('weight_delete_aria', lang))}"><svg class="ico" aria-hidden="true"><use href="#i-close"></use></svg></button>
         </li>`).join('');
       for (const btn of list.querySelectorAll('[data-del-weight]')) {
         btn.addEventListener('click', () => deleteWeightEntry(btn.dataset.delWeight));
@@ -2700,9 +3040,10 @@ function renderWeightHistory() {
   const width = canvas.width;
   const height = canvas.height;
   ctx.clearRect(0, 0, width, height);
+  const pal = getThemeChartPalette();
   if (history.length < 2) {
-    ctx.fillStyle = 'rgba(148,163,184,0.6)';
-    ctx.font = '13px system-ui';
+    ctx.fillStyle = pal.muted;
+    ctx.font = '13px Figtree, system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(t(history.length ? 'weight_add_more' : 'weight_no_data', lang), width / 2, height / 2);
     return;
@@ -2715,7 +3056,7 @@ function renderWeightHistory() {
   const plotH = height - padding * 2;
   const stepX = plotW / (history.length - 1);
 
-  ctx.strokeStyle = 'rgba(148,163,184,0.15)';
+  ctx.strokeStyle = pal.hairline;
   ctx.lineWidth = 1;
   for (let i = 0; i <= 4; i += 1) {
     const y = padding + (plotH / 4) * i;
@@ -2725,8 +3066,27 @@ function renderWeightHistory() {
     ctx.stroke();
   }
 
-  ctx.strokeStyle = '#2563eb';
-  ctx.lineWidth = 2;
+  // Subtle emerald area wash beneath trend line
+  ctx.save();
+  ctx.beginPath();
+  history.forEach((entry, i) => {
+    const x = padding + i * stepX;
+    const y = padding + plotH - ((entry.weight - min) / (max - min)) * plotH;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  });
+  ctx.lineTo(padding + (history.length - 1) * stepX, padding + plotH);
+  ctx.lineTo(padding, padding + plotH);
+  ctx.closePath();
+  ctx.fillStyle = pal.accent;
+  ctx.globalAlpha = 0.14;
+  ctx.fill();
+  ctx.restore();
+
+  ctx.strokeStyle = pal.accent;
+  ctx.lineWidth = 2.5;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
   ctx.beginPath();
   history.forEach((entry, i) => {
     const x = padding + i * stepX;
@@ -2736,17 +3096,20 @@ function renderWeightHistory() {
   });
   ctx.stroke();
 
-  ctx.fillStyle = '#2563eb';
   history.forEach((entry, i) => {
     const x = padding + i * stepX;
     const y = padding + plotH - ((entry.weight - min) / (max - min)) * plotH;
     ctx.beginPath();
-    ctx.arc(x, y, 4, 0, Math.PI * 2);
+    ctx.arc(x, y, 4.2, 0, Math.PI * 2);
+    ctx.fillStyle = pal.accent;
     ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = pal.bgMain;
+    ctx.stroke();
   });
 
-  ctx.fillStyle = 'rgba(148,163,184,0.7)';
-  ctx.font = '9px system-ui';
+  ctx.fillStyle = pal.muted;
+  ctx.font = '9px DM Mono, ui-monospace, monospace';
   ctx.textAlign = 'center';
   history.forEach((entry, i) => {
     if (history.length <= 8 || i % Math.ceil(history.length / 8) === 0 || i === history.length - 1) {
@@ -3496,8 +3859,19 @@ async function init() {
 
   try {
     await requestPersistentStorage();
+    await ensureProfiles();
+    const startupProfile = activeProfile();
+    if (isProfileLocked(startupProfile)) {
+      applyThemeMode(readThemeMode());
+      applyLiquidGlassMode();
+      renderHeader();
+      document.body.classList.add('account-locked');
+      await openSecurityDialog({ mode: 'pin-unlock', profile: startupProfile, dismissible: false });
+      document.body.classList.remove('account-locked');
+    }
     const migrated = await runLegacyMigration();
     await loadData();
+    syncSecurityButtons();
     syncLocalizedControls(state.language);
 
     const paramsOb = new URLSearchParams(location.search);

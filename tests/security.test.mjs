@@ -323,3 +323,72 @@ test('readJsonBody strips dangerous keys in backend JSON parsing', async () => {
   assert.equal(Object.prototype.hasOwnProperty.call(parsed, '__proto__'), false);
   assert.equal(parsed.query, 'rice');
 });
+
+test('User PIN PBKDF2 hashing and AES-256-GCM encrypted backup verify and reject tampering', async () => {
+  const { createPinRecord, verifyPinRecord, encryptJsonPayload, decryptJsonPayload } = await import('../public/assets/core.js');
+  const rec1 = await createPinRecord('2468');
+  const rec2 = await createPinRecord('2468');
+  assert.notEqual(rec1.pinSalt, rec2.pinSalt);
+  assert.notEqual(rec1.pinHash, '2468');
+  assert.equal(await verifyPinRecord('2468', rec1), true);
+  assert.equal(await verifyPinRecord('9999', rec1), false);
+
+  const secretData = { app: 'NutriScan AI', meals: [{ id: 'm1', name: 'Avena' }], goals: { calories: 2200 } };
+  const envelope = await encryptJsonPayload(secretData, 'MiClaveSegura!');
+  assert.equal(envelope.format, 'nutriscan-encrypted-backup');
+  assert.equal(envelope.cipher, 'AES-GCM');
+  assert.equal(JSON.stringify(envelope).includes('Avena'), false);
+
+  const opened = await decryptJsonPayload(envelope, 'MiClaveSegura!');
+  assert.deepEqual(opened, secretData);
+  await assert.rejects(() => decryptJsonPayload(envelope, 'WrongPass'));
+});
+
+test('Backend APIs block Sec-Fetch-Site cross-site, strip zero-width prompt injections, prefer x-vercel-forwarded-for, and block SSRF', async () => {
+  const { sanitizeText: nSanitize } = await import('../netlify/functions/lib/http.mjs');
+  const { sanitizeText: vSanitize, getClientIp } = await import('../vercel/lib/security.js');
+  const { geminiConfig } = await import('../vercel/lib/ai-router.js');
+
+  assert.throws(
+    () => assertSameOrigin(new Request('https://vercel-omega-gray-64.vercel.app/api/analyze', {
+      method: 'POST',
+      headers: {
+        Origin: 'https://vercel-omega-gray-64.vercel.app',
+        'Sec-Fetch-Site': 'cross-site',
+      },
+    })),
+    (err) => err.status === 403,
+  );
+
+  const crossSiteRes = createMockRes();
+  await guardEndpoint({
+    method: 'POST',
+    headers: {
+      origin: 'https://vercel-omega-gray-64.vercel.app',
+      host: 'vercel-omega-gray-64.vercel.app',
+      'sec-fetch-site': 'cross-site',
+      'content-type': 'application/json',
+    },
+    body: {},
+  }, crossSiteRes, { rateScope: 'testsecfetch' });
+  assert.equal(crossSiteRes.statusCode, 403);
+  assert.equal(crossSiteRes.getHeader('cross-origin-resource-policy'), 'same-origin');
+
+  const dirtyPrompt = 'pollo\u200B\u202E\uFEFF con arroz';
+  assert.equal(vSanitize(dirtyPrompt, 100), 'pollo con arroz');
+  assert.equal(nSanitize(dirtyPrompt, 100), 'pollo con arroz');
+
+  assert.equal(
+    getClientIp({ headers: { 'x-vercel-forwarded-for': '198.51.100.77', 'x-forwarded-for': '1.2.3.4' } }),
+    '198.51.100.77',
+  );
+
+  const prevBase = process.env.GEMINI_BASE_URL;
+  try {
+    process.env.GEMINI_BASE_URL = 'http://169.254.169.254/latest/meta-data';
+    assert.equal(geminiConfig().base, 'https://generativelanguage.googleapis.com');
+  } finally {
+    if (prevBase === undefined) delete process.env.GEMINI_BASE_URL;
+    else process.env.GEMINI_BASE_URL = prevBase;
+  }
+});

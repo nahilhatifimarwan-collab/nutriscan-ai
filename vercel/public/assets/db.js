@@ -508,17 +508,18 @@ export async function getProfiles() {
 }
 
 export async function getProfile(id) {
-  if (!id) return null;
+  const cleanId = String(id || '').trim();
+  if (!SAFE_PROFILE_ID.test(cleanId)) return null;
   try {
-    const record = await readRequest('profiles', (store) => store.get(id));
+    const record = await readRequest('profiles', (store) => store.get(cleanId));
     if (record) return record;
   } catch { /* fallback to mirror */ }
   const mirror = readMirrorSnapshot();
-  return mirror?.profiles?.find((p) => p?.id === id) || null;
+  return mirror?.profiles?.find((p) => p?.id === cleanId) || null;
 }
 
 export async function saveProfile(profile) {
-  if (!profile || !profile.id) throw new Error('Perfil invalido.');
+  if (!profile || !SAFE_PROFILE_ID.test(String(profile.id || ''))) throw new Error('Perfil invalido.');
   updateMirrorSnapshot((cur) => {
     cur.profiles = [profile, ...cur.profiles.filter((p) => p?.id !== profile.id)];
   });

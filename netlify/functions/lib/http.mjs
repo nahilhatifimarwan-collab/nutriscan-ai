@@ -1,7 +1,11 @@
 const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'X-Permitted-Cross-Domain-Policies': 'none',
+  'Cross-Origin-Resource-Policy': 'same-origin',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
-  'Cache-Control': 'no-store',
+  'Cache-Control': 'no-store, no-cache, must-revalidate, private',
+  Pragma: 'no-cache',
   Vary: 'Origin',
 };
 
@@ -117,6 +121,11 @@ export function getClientIp(req) {
 }
 
 export function assertSameOrigin(req, { requireOrigin = req?.method !== 'GET' } = {}) {
+  const secFetchSite = String(req?.headers?.get?.('sec-fetch-site') || '').trim().toLowerCase();
+  if (secFetchSite === 'cross-site') {
+    throw new ApiError(403, 'bad_origin', 'Origen de la petición no permitido.');
+  }
+
   const rawOrigin = req.headers.get('origin');
   const rawReferer = req.headers.get('referer');
 
@@ -174,7 +183,7 @@ export function handleError(error, fallbackMessage, req = null) {
 export function sanitizeText(value, maxLength) {
   if (typeof value !== 'string') return '';
   return value
-    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, ' ')
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u00AD\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, maxLength);

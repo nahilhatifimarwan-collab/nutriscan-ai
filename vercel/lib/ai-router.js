@@ -28,9 +28,31 @@ function safeGeminiModel(envName, fallback) {
   return raw;
 }
 
+function safeGeminiBaseUrl() {
+  const raw = (process.env.GEMINI_BASE_URL || DEFAULT_GEMINI_BASE).trim().replace(/\/+$/, '');
+  try {
+    const parsed = new URL(raw);
+    const host = parsed.hostname.toLowerCase();
+    const isPrivateOrLocal = host === 'localhost'
+      || host === '0.0.0.0'
+      || host === '[::1]'
+      || /^127\./.test(host)
+      || /^10\./.test(host)
+      || /^192\.168\./.test(host)
+      || /^169\.254\./.test(host)
+      || /^172\.(1[6-9]|2\d|3[01])\./.test(host);
+    if (parsed.protocol !== 'https:' || isPrivateOrLocal) {
+      return DEFAULT_GEMINI_BASE;
+    }
+    return `${parsed.protocol}//${parsed.host}${parsed.pathname}`.replace(/\/+$/, '');
+  } catch {
+    return DEFAULT_GEMINI_BASE;
+  }
+}
+
 export function geminiConfig() {
   const apiKey = (process.env.GEMINI_API_KEY || '').trim();
-  const base = (process.env.GEMINI_BASE_URL || DEFAULT_GEMINI_BASE).trim().replace(/\/+$/, '');
+  const base = safeGeminiBaseUrl();
   return {
     apiKey,
     base,

@@ -1,12 +1,18 @@
 /**
- * NutriScan AI — WebGL2 Optical Liquid Glass Engine (Tab Bar Only + Low-Spec Toggle)
+ * NutriScan AI — Dual-Layer Optical Liquid Glass Engine (Tab Bar Only + Low-Spec Toggle)
  *
- * Applies real GPU Snell refraction, R/G/B chromatic dispersion, Fresnel rim
- * catchlights, and a liquid-drop metaball pill exclusively to `.tabbar` (the bottom
- * section switcher), keeping `.topbar`, cards, and panels serene and glare-free.
+ * Layer 1 (Chromium / Blink): Generates an optical Snell's Law curved meniscus
+ * displacement map (`h(d) = (1 - (1 - d)^4)^(1/4)`, IOR 1.52) via offscreen Canvas
+ * -> inline SVG `<feImage>` + `<feDisplacementMap color-interpolation-filters="sRGB">`
+ * -> CSS `backdrop-filter: url(#lg-tabbar-filter)`, physically bending REAL live DOM
+ * pixels behind `.tabbar`. Safari/Firefox degrade cleanly to frosted high-saturation glass.
  *
- * Users on low-spec hardware can toggle Liquid Glass off (`nutriscan_liquid_glass=off`),
- * disposing WebGL resources completely and switching `.tabbar` to lightweight Material You.
+ * Layer 2 (WebGL2 Surface Caustics): Transparent GPU fragment shader (`refract`, `sdRoundBox`,
+ * `uSceneTex`, `uPillActive`) adds Schlick Fresnel rim catchlights, R/G/B prismatic edge
+ * dispersion, pointer-reactive highlights, and liquid-drop pill physics without obscuring DOM refraction.
+ *
+ * Low-spec toggle (`nutriscan_liquid_glass=off`): removes SVG filters, disposes WebGL completely
+ * (`WEBGL_lose_context`), and renders lightweight Material You navigation (`0` GPU usage).
  */
 
 const LG = (() => {
@@ -14,10 +20,30 @@ const LG = (() => {
 
   const STORAGE_KEY = 'nutriscan_liquid_glass';
   const SELECTOR = '.tabbar';
+  const SVG_DEFS_ID = 'lg-svg-defs';
+  const FILTER_ID = 'lg-tabbar-filter';
+  const SVG_NS = 'http://www.w3.org/2000/svg';
 
   const prefersRM = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const prefersForcedColors = () => window.matchMedia?.('(forced-colors: active)').matches;
   const isDarkMode = () => document.documentElement.dataset.mode !== 'light';
+
+  function detectSvgBackdropSupport() {
+    try {
+      const hasUrlSupport = typeof CSS !== 'undefined'
+        && (CSS.supports?.('backdrop-filter', `url(#${FILTER_ID})`)
+          || CSS.supports?.('-webkit-backdrop-filter', `url(#${FILTER_ID})`));
+      if (!hasUrlSupport) return false;
+      // Chromium/Blink reliably executes inline SVG <feDisplacementMap> inside backdrop-filter.
+      // WebKit/Safari & Gecko ignore or clip SVG backdrop filters even when CSS.supports is true.
+      const ua = navigator.userAgent || '';
+      const isBlink = /Chrome|Chromium|Edg\/|OPR\/|Brave/i.test(ua) || typeof window.chrome !== 'undefined';
+      const isWebKitOnly = /Safari/i.test(ua) && !/Chrome|Chromium|CriOS|Edg/i.test(ua);
+      return isBlink && !isWebKitOnly;
+    } catch {
+      return false;
+    }
+  }
 
   function readEnabledPref() {
     try {
@@ -29,6 +55,216 @@ const LG = (() => {
 
   let enabled = readEnabledPref();
 
+  /* ── Physical Snell's Law SVG Displacement Map Engine (Real DOM Refraction) ─ */
+  function signedRoundRectDist(px, py, hw, hh, r) {
+    const qx = Math.abs(px) - hw + r;
+    const qy = Math.abs(py) - hh + r;
+    return Math.min(Math.max(qx, qy), 0) + Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) - r;
+  }
+
+  function roundedRectNormal(px, py, hw, hh, r) {
+    const eps = 1.1;
+    const dx = signedRoundRectDist(px + eps, py, hw, hh, r) - signedRoundRectDist(px - eps, py, hw, hh, r);
+    const dy = signedRoundRectDist(px, py + eps, hw, hh, r) - signedRoundRectDist(px, py - eps, hw, hh, r);
+    const len = Math.hypot(dx, dy);
+    return len > 0.0001 ? [dx / len, dy / len] : [0, 0];
+  }
+
+  // Smooth convex glass height derivative for h(t) = (1 - (1 - t)^4)^(1/4)
+  function bezelSlope(t) {
+    const u = Math.max(0.015, Math.min(1, t));
+    const oneMinus = Math.max(0.0001, 1 - u);
+    const d4 = oneMinus * oneMinus * oneMinus;
+    const inner = Math.max(0.0001, 1 - d4 * oneMinus);
+    return (d4 * Math.pow(inner, -0.75));
+  }
+
+  const SvgRefraction = {
+    svgEl: null,
+    filterEl: null,
+    feImgEl: null,
+    feDispEl: null,
+    mapCanvas: document.createElement('canvas'),
+    lastKey: '',
+
+    ensureFilter() {
+      if (this.svgEl && document.contains(this.svgEl)) return;
+      const svg = document.createElementNS(SVG_NS, 'svg');
+      svg.id = SVG_DEFS_ID;
+      svg.setAttribute('width', '0');
+      svg.setAttribute('height', '0');
+      svg.setAttribute('aria-hidden', 'true');
+      Object.assign(svg.style, {
+        position: 'fixed',
+        width: '0',
+        height: '0',
+        overflow: 'hidden',
+        pointerEvents: 'none',
+      });
+
+      const defs = document.createElementNS(SVG_NS, 'defs');
+      const filter = document.createElementNS(SVG_NS, 'filter');
+      filter.id = FILTER_ID;
+      filter.setAttribute('x', '-8%');
+      filter.setAttribute('y', '-8%');
+      filter.setAttribute('width', '116%');
+      filter.setAttribute('height', '116%');
+      filter.setAttribute('filterUnits', 'objectBoundingBox');
+      filter.setAttribute('primitiveUnits', 'userSpaceOnUse');
+      filter.setAttribute('color-interpolation-filters', 'sRGB');
+
+      const blur = document.createElementNS(SVG_NS, 'feGaussianBlur');
+      blur.setAttribute('in', 'SourceGraphic');
+      blur.setAttribute('stdDeviation', '1.6');
+      blur.setAttribute('result', 'softSource');
+
+      const feImg = document.createElementNS(SVG_NS, 'feImage');
+      feImg.id = 'lg-disp-img';
+      feImg.setAttribute('x', '0');
+      feImg.setAttribute('y', '0');
+      feImg.setAttribute('preserveAspectRatio', 'none');
+      feImg.setAttribute('result', 'dispMap');
+
+      const disp = document.createElementNS(SVG_NS, 'feDisplacementMap');
+      disp.setAttribute('in', 'softSource');
+      disp.setAttribute('in2', 'dispMap');
+      disp.setAttribute('scale', '26');
+      disp.setAttribute('xChannelSelector', 'R');
+      disp.setAttribute('yChannelSelector', 'G');
+      disp.setAttribute('result', 'refracted');
+
+      filter.append(blur, feImg, disp);
+      defs.appendChild(filter);
+      svg.appendChild(defs);
+      document.body.appendChild(svg);
+
+      this.svgEl = svg;
+      this.filterEl = filter;
+      this.feImgEl = feImg;
+      this.feDispEl = disp;
+      this.lastKey = '';
+    },
+
+    update(el) {
+      if (!enabled || !detectSvgBackdropSupport() || prefersForcedColors() || !el) return false;
+      const rect = el.getBoundingClientRect();
+      const W = Math.round(rect.width);
+      const H = Math.round(rect.height);
+      if (W < 40 || H < 24) return false;
+
+      const ind = el.querySelector('.tab-indicator');
+      const activeIdx = ind?.dataset?.index || '0';
+      const br = Math.round(parseFloat(getComputedStyle(el).borderTopLeftRadius) || 20);
+      const key = `${W}x${H}:${br}:${activeIdx}`;
+      if (key === this.lastKey) return true;
+      this.lastKey = key;
+
+      this.ensureFilter();
+
+      const pillInd = ind ? ind.getBoundingClientRect() : null;
+      const hasPill = Boolean(pillInd && pillInd.width > 0 && pillInd.height > 0);
+      const pillCx = hasPill ? (pillInd.left - rect.left + pillInd.width * 0.5) : W * 0.5;
+      const pillCy = hasPill ? (pillInd.top - rect.top + pillInd.height * 0.5) : H * 0.5;
+      const pillHw = hasPill ? pillInd.width * 0.5 : 40;
+      const pillHh = hasPill ? pillInd.height * 0.5 : 20;
+      const pillR = Math.max(8, Math.min(pillHw, pillHh) * 0.85);
+
+      const scaleFactor = W > 320 ? 0.5 : 0.75;
+      const cw = Math.max(80, Math.round(W * scaleFactor));
+      const ch = Math.max(24, Math.round(H * scaleFactor));
+      this.mapCanvas.width = cw;
+      this.mapCanvas.height = ch;
+
+      const ctx = this.mapCanvas.getContext('2d', { willReadFrequently: false });
+      const imgData = ctx.createImageData(cw, ch);
+      const data = imgData.data;
+
+      const hw = W * 0.5;
+      const hh = H * 0.5;
+      const radius = Math.min(br, hw, hh);
+      const bezel = Math.min(20, Math.min(hw, hh) * 0.64);
+      const pillBezel = Math.min(12, Math.min(pillHw, pillHh) * 0.52);
+      const maxDisp = 28; // matches feDisplacementMap scale
+      const maxShiftPx = maxDisp * 0.5;
+
+      for (let py = 0; py < ch; py += 1) {
+        const y = (py + 0.5) / scaleFactor;
+        const relY = y - hh;
+        for (let px = 0; px < cw; px += 1) {
+          const x = (px + 0.5) / scaleFactor;
+          const relX = x - hw;
+
+          const dist = signedRoundRectDist(relX, relY, hw, hh, radius);
+          let dx = 0;
+          let dy = 0;
+
+          if (dist < 0) {
+            const depth = -dist;
+            const [nx, ny] = roundedRectNormal(relX, relY, hw, hh, radius);
+            if (depth < bezel) {
+              const t = depth / bezel;
+              // Physical Snell deflection bends rays outward at convex rim
+              const s = Math.min(3.2, bezelSlope(t));
+              const mag = (s / 3.2) * maxShiftPx * 0.92;
+              dx -= nx * mag;
+              dy -= ny * mag;
+            } else {
+              // Gentle magnifying glass dome curvature across center
+              dx -= (relX / hw) * 2.2;
+              dy -= (relY / hh) * 1.4;
+            }
+
+            if (hasPill) {
+              const pRelX = x - pillCx;
+              const pRelY = y - pillCy;
+              const pDist = signedRoundRectDist(pRelX, pRelY, pillHw, pillHh, pillR);
+              if (pDist < 0 && -pDist < pillBezel) {
+                const pt = -pDist / pillBezel;
+                const [pnx, pny] = roundedRectNormal(pRelX, pRelY, pillHw, pillHh, pillR);
+                const ps = Math.min(2.6, bezelSlope(pt));
+                const pmag = (ps / 2.6) * maxShiftPx * 0.55;
+                dx -= pnx * pmag;
+                dy -= pny * pmag;
+              }
+            }
+          }
+
+          const clampedDx = Math.max(-maxShiftPx, Math.min(maxShiftPx, dx));
+          const clampedDy = Math.max(-maxShiftPx, Math.min(maxShiftPx, dy));
+          const rVal = Math.max(0, Math.min(255, Math.round(128 + (clampedDx / maxShiftPx) * 127)));
+          const gVal = Math.max(0, Math.min(255, Math.round(128 + (clampedDy / maxShiftPx) * 127)));
+
+          const idx = (py * cw + px) * 4;
+          data[idx] = rVal;
+          data[idx + 1] = gVal;
+          data[idx + 2] = 128;
+          data[idx + 3] = 255;
+        }
+      }
+
+      ctx.putImageData(imgData, 0, 0);
+      const dataUrl = this.mapCanvas.toDataURL('image/png');
+
+      this.feImgEl.setAttribute('width', String(W));
+      this.feImgEl.setAttribute('height', String(H));
+      this.feImgEl.setAttribute('href', dataUrl);
+      this.feDispEl.setAttribute('scale', String(maxDisp));
+      return true;
+    },
+
+    dispose() {
+      if (this.svgEl) {
+        this.svgEl.remove();
+        this.svgEl = null;
+      }
+      this.filterEl = null;
+      this.feImgEl = null;
+      this.feDispEl = null;
+      this.lastKey = '';
+    },
+  };
+
+  /* ── WebGL2 Crystal-Clear Specular, Prismatic Rim & Drop Pill Lens ────── */
   const VERT_SRC = `
     attribute vec2 aPos;
     varying vec2 vUv;
@@ -42,19 +278,19 @@ const LG = (() => {
     precision highp float;
     varying vec2 vUv;
 
-    uniform vec2 uSize;          // CSS px of .tabbar
-    uniform vec4 uRect;          // (left, top, width, height) in CSS px
-    uniform vec2 uViewport;      // (innerWidth, innerHeight) in CSS px
-    uniform float uRadius;       // border-radius in CSS px
+    uniform vec2 uSize;
+    uniform vec4 uRect;
+    uniform vec2 uViewport;
+    uniform float uRadius;
     uniform float uTime;
     uniform float uDark;
     uniform float uScroll;
-    uniform vec2 uPointer;       // normalized pointer inside element (0..1)
-    uniform vec4 uPill;          // active tab pill (cx, cy, halfW, halfH) in local px
+    uniform float uHasRealRefract; // 1.0 when CSS SVG backdrop-filter handles real DOM warp
+    uniform vec2 uPointer;
+    uniform vec4 uPill;
     uniform float uPillActive;
-    uniform float uPillStretch;  // spring velocity stretch factor (0..1)
-    uniform sampler2D uSceneTex; // offscreen DOM backdrop under .tabbar
-    uniform float uHasSceneTex;
+    uniform float uPillStretch;
+    uniform sampler2D uSceneTex;
 
     float sdRoundBox(vec2 p, vec2 b, float r) {
       vec2 q = abs(p) - b + r;
@@ -70,26 +306,10 @@ const LG = (() => {
       return len > 0.0001 ? g / len : vec2(0.0);
     }
 
-    vec3 sampleScene(vec2 screenUv, float blurPx) {
+    vec3 sampleFallbackCaustic(vec2 screenUv) {
       vec2 suv = clamp(screenUv, vec2(0.002), vec2(0.998));
       vec2 texUv = vec2(suv.x, 1.0 - suv.y);
-      vec3 base = uDark > 0.5
-        ? mix(vec3(0.055, 0.070, 0.065), vec3(0.095, 0.145, 0.125), 0.5 + 0.5 * sin(suv.x * 3.2 + uScroll * 1.6))
-        : mix(vec3(0.945, 0.960, 0.953), vec3(0.86, 0.92, 0.89), 0.5 + 0.5 * cos(suv.x * 2.8 + uScroll * 1.4));
-
-      if (uHasSceneTex < 0.5) return base;
-
-      vec3 scene = texture2D(uSceneTex, texUv).rgb;
-      if (blurPx > 0.25) {
-        vec2 off = vec2(blurPx) / max(uViewport, vec2(1.0));
-        vec3 acc = scene * 0.28;
-        acc += texture2D(uSceneTex, clamp(texUv + vec2( off.x,  off.y), 0.002, 0.998)).rgb * 0.18;
-        acc += texture2D(uSceneTex, clamp(texUv + vec2(-off.x,  off.y), 0.002, 0.998)).rgb * 0.18;
-        acc += texture2D(uSceneTex, clamp(texUv + vec2( off.x, -off.y), 0.002, 0.998)).rgb * 0.18;
-        acc += texture2D(uSceneTex, clamp(texUv + vec2(-off.x, -off.y), 0.002, 0.998)).rgb * 0.18;
-        scene = acc;
-      }
-      return mix(base, scene, 0.88);
+      return texture2D(uSceneTex, texUv).rgb;
     }
 
     void main() {
@@ -103,98 +323,104 @@ const LG = (() => {
       if (mask <= 0.001) discard;
 
       float depth = max(0.0, -dist);
-      float bezel = min(20.0, min(halfSize.x, halfSize.y) * 0.56);
+      float bezel = min(20.0, min(halfSize.x, halfSize.y) * 0.62);
       float tBevel = clamp(1.0 - depth / max(bezel, 1.0), 0.0, 1.0);
 
-      // Thick convex glass meniscus around the bar perimeter
       vec2 n2d = calcNormal2D(p, halfSize, r);
-      float rimSlope = pow(sin(tBevel * 1.5707963), 1.32) * 0.95;
-      vec2 dome = (p / max(halfSize, vec2(1.0))) * 0.065;
-      vec2 xySlope = n2d * rimSlope + dome * (1.0 - tBevel * 0.65);
+      float rimSlope = pow(sin(tBevel * 1.5707963), 1.35);
+      vec2 xySlope = n2d * rimSlope * 0.96;
 
-      // Liquid-drop metaball meniscus on the active navigation pill
+      // Liquid-drop metaball meniscus on active pill
       float pillLip = 0.0;
       float pillCore = 0.0;
       if (uPillActive > 0.5) {
         vec2 pp = localPx - uPill.xy;
         vec2 pb = uPill.zw * vec2(1.0 + uPillStretch * 0.16, 1.0 - uPillStretch * 0.08);
-        float pr = max(6.0, min(pb.x, pb.y) * 0.78);
+        float pr = max(6.0, min(pb.x, pb.y) * 0.82);
         float pDist = sdRoundBox(pp, pb, pr);
         float pDepth = max(0.0, -pDist);
-        float pBezel = min(13.0, min(pb.x, pb.y) * 0.58);
+        float pBezel = min(13.0, min(pb.x, pb.y) * 0.56);
         float pt = clamp(1.0 - pDepth / max(pBezel, 1.0), 0.0, 1.0);
-        if (pDist < 3.0) {
+        if (pDist < 2.5) {
           vec2 pn = calcNormal2D(pp, pb, pr);
-          float pMask = 1.0 - smoothstep(-1.5, 2.5, pDist);
-          xySlope += pn * pow(sin(pt * 1.5707963), 1.35) * 0.64 * pMask;
-          pillLip = pow(pt, 1.6) * pMask;
-          pillCore = pMask * (1.0 - pt * 0.22);
+          float pMask = 1.0 - smoothstep(-1.4, 2.2, pDist);
+          xySlope += pn * pow(sin(pt * 1.5707963), 1.35) * 0.72 * pMask;
+          pillLip = pow(pt, 1.65) * pMask;
+          pillCore = pMask * (1.0 - pt * 0.25);
         }
       }
 
-      vec3 normal = normalize(vec3(xySlope.x, -xySlope.y, 0.50));
+      vec3 normal = normalize(vec3(xySlope.x, -xySlope.y, 0.52));
       vec3 viewDir = vec3(0.0, 0.0, 1.0);
 
-      // Physical Snell refraction + R/G/B chromatic dispersion
+      // Physical Snell refraction + chromatic dispersion rays (drives prismatic rim split)
       vec3 incident = vec3(0.0, 0.0, -1.0);
       vec3 refR = refract(incident, normal, 1.0 / 1.43);
       vec3 refG = refract(incident, normal, 1.0 / 1.52);
-      vec3 refB = refract(incident, normal, 1.0 / 1.64);
+      vec3 refB = refract(incident, normal, 1.0 / 1.63);
+      float dispStrength = clamp(length(refR.xy - refB.xy) * 14.0, 0.0, 1.0);
 
       vec2 baseScreenUv = (uRect.xy + localPx) / max(uViewport, vec2(1.0));
-      float refractScale = mix(0.025, 0.105, clamp(tBevel + pillLip * 0.8, 0.0, 1.0));
-      vec2 uvR = baseScreenUv + refR.xy * refractScale * 1.24;
-      vec2 uvG = baseScreenUv + refG.xy * refractScale * 1.00;
-      vec2 uvB = baseScreenUv + refB.xy * refractScale * 0.76;
-
-      float blurAmt = mix(4.2, 0.9, tBevel);
-      vec3 refracted = vec3(
-        sampleScene(uvR, blurAmt).r,
-        sampleScene(uvG, blurAmt).g,
-        sampleScene(uvB, blurAmt).b
+      vec3 prismEnv = vec3(
+        sampleFallbackCaustic(baseScreenUv + refR.xy * 0.06).r,
+        sampleFallbackCaustic(baseScreenUv + refG.xy * 0.05).g,
+        sampleFallbackCaustic(baseScreenUv + refB.xy * 0.04).b
       );
 
-      float luma = dot(refracted, vec3(0.299, 0.587, 0.114));
-      refracted = mix(vec3(luma), refracted, 1.42);
-
-      // Schlick Fresnel + Dual Specular Glints
+      // Schlick Fresnel + Upper Studio Key + Interactive Pointer Glint
       float cosTheta = clamp(dot(normal, viewDir), 0.0, 1.0);
-      float fresnel = 0.06 + 0.94 * pow(1.0 - cosTheta, 3.0);
+      float fresnel = 0.04 + 0.96 * pow(1.0 - cosTheta, 3.1);
 
-      vec3 keyLight = normalize(vec3(-0.42, 0.68, 0.60));
-      float specKey = pow(max(dot(normal, normalize(keyLight + viewDir)), 0.0), 40.0);
+      vec3 keyLight = normalize(vec3(-0.38, 0.72, 0.58));
+      float specKey = pow(max(dot(normal, normalize(keyLight + viewDir)), 0.0), 42.0);
 
       vec2 ptrVec = vec2(uPointer.x, 1.0 - uPointer.y) - vUv;
-      vec3 ptrLight = normalize(vec3(ptrVec * 2.1, 0.58));
-      float specPtr = pow(max(dot(normal, normalize(ptrLight + viewDir)), 0.0), 26.0) * exp(-length(ptrVec) * 2.0);
+      vec3 ptrLight = normalize(vec3(ptrVec * 2.2, 0.55));
+      float specPtr = pow(max(dot(normal, normalize(ptrLight + viewDir)), 0.0), 28.0) * exp(-length(ptrVec) * 2.2);
 
-      vec3 tintRim = uDark > 0.5
-        ? mix(vec3(0.55, 1.0, 0.85), vec3(0.76, 0.91, 1.0), 0.5 + 0.5 * n2d.x)
-        : vec3(1.0);
+      // Subtle prismatic rainbow diffraction along outer glass meniscus
+      vec3 prismTint = vec3(
+        0.55 + 0.45 * sin(n2d.x * 2.4 + 0.2),
+        0.72 + 0.28 * cos(n2d.y * 2.1 + 1.0),
+        0.80 + 0.20 * sin((n2d.x + n2d.y) * 2.2 + 2.1)
+      );
+      vec3 neutralRim = uDark > 0.5 ? vec3(0.86, 0.98, 0.93) : vec3(1.0);
+      vec3 tintRim = mix(neutralRim, prismTint, dispStrength * 0.48);
 
-      float caustic = exp(-length(ptrVec) * 2.4) * (uDark > 0.5 ? 0.11 : 0.25);
+      float borderLine = 1.0 - smoothstep(0.25, 1.65, depth);
+      float dirBorder = 0.42 + 0.58 * clamp(dot(normalize(vec2(-0.45, -0.88)), n2d) * 0.5 + 0.5, 0.0, 1.0);
 
-      vec3 glassColor = refracted;
-      if (uDark > 0.5) {
-        glassColor *= 0.92;
-        glassColor += vec3(0.07, 0.11, 0.09) * 0.24;
-      } else {
-        glassColor = mix(glassColor, vec3(0.97, 0.99, 0.98), 0.28);
+      // Keep glass interior crystal-clear so real DOM backdrop-filter refraction shows cleanly!
+      float specTotal = fresnel * smoothstep(0.0, 0.9, tBevel) * (uDark > 0.5 ? 0.55 : 0.85)
+        + specKey * (uDark > 0.5 ? 0.62 : 0.88)
+        + specPtr * (uDark > 0.5 ? 0.48 : 0.65);
+
+      vec3 accumColor = tintRim * specTotal;
+      accumColor += tintRim * borderLine * dirBorder * (uDark > 0.5 ? 0.64 : 0.95);
+      accumColor += vec3(0.28, 0.86, 0.60) * (pillLip * 0.52 + pillCore * 0.08 + exp(-length(ptrVec) * 2.6) * 0.09);
+
+      if (uHasRealRefract < 0.5) {
+        accumColor = mix(prismEnv * 0.28, accumColor, 0.72);
       }
 
-      float rimGlow = fresnel * (uDark > 0.5 ? 0.46 : 0.72) * smoothstep(0.0, 0.85, tBevel);
-      glassColor += tintRim * (rimGlow + specKey * (uDark > 0.5 ? 0.52 : 0.76) + specPtr * 0.54);
-      glassColor += vec3(0.26, 0.84, 0.58) * (caustic + pillLip * 0.44 + pillCore * 0.11);
+      // Ultra-low interior opacity when SVG backdrop displacement is active
+      float baseInteriorAlpha = uHasRealRefract > 0.5
+        ? (uDark > 0.5 ? 0.025 : 0.04)
+        : (uDark > 0.5 ? 0.14 : 0.18);
 
-      float borderLine = 1.0 - smoothstep(0.3, 1.7, depth);
-      float directionalBorder = 0.45 + 0.55 * clamp(dot(normalize(vec2(-0.5, -0.8)), n2d) * 0.5 + 0.5, 0.0, 1.0);
-      glassColor += tintRim * borderLine * directionalBorder * (uDark > 0.5 ? 0.46 : 0.84);
+      float featureAlpha = clamp(
+        fresnel * pow(tBevel, 1.35) * 0.68
+        + specKey * 0.58
+        + specPtr * 0.42
+        + borderLine * dirBorder * 0.82
+        + pillLip * 0.65
+        + pillCore * 0.14,
+        0.0,
+        0.92
+      );
 
-      float coreAlpha = uDark > 0.5 ? 0.28 : 0.34;
-      float bevelAlpha = mix(coreAlpha, 0.92, pow(tBevel, 1.45));
-      float finalAlpha = clamp(max(bevelAlpha, clamp(borderLine * 0.86 + specPtr * 0.6 + pillLip * 0.78, 0.0, 0.96)), 0.0, 1.0);
-
-      gl_FragColor = vec4(glassColor * finalAlpha, finalAlpha * mask);
+      float finalAlpha = clamp(max(baseInteriorAlpha, featureAlpha), 0.0, 0.95);
+      gl_FragColor = vec4(accumColor, finalAlpha * mask);
     }
   `;
 
@@ -234,77 +460,34 @@ const LG = (() => {
     return prog;
   }
 
-  /* ── On-demand DOM Scene Sampler for .tabbar Backdrop ─────── */
-  const SceneSampler = {
+  /* ── Ambient Environment Texture (used only for Safari/Firefox non-SVG sheen) ─ */
+  const EnvTex = {
     canvas: document.createElement('canvas'),
-    ctx: null,
     dirty: true,
-    lastCapture: 0,
-    scale: 0.28,
-
-    init() {
-      this.ctx = this.canvas.getContext('2d', { alpha: false });
-      this.resize();
-    },
-
-    resize() {
-      const vw = Math.max(320, window.innerWidth || 390);
-      const vh = Math.max(480, window.innerHeight || 844);
-      this.scale = Math.min(0.28, 320 / vw);
-      this.canvas.width = Math.max(100, Math.round(vw * this.scale));
-      this.canvas.height = Math.max(150, Math.round(vh * this.scale));
-      this.dirty = true;
-    },
-
-    capture() {
-      if (!this.ctx) this.init();
-      const now = performance.now();
-      if (!this.dirty && now - this.lastCapture < 64) return false;
+    ensure() {
+      if (!this.dirty) return false;
       this.dirty = false;
-      this.lastCapture = now;
-
-      const ctx = this.ctx;
-      const s = this.scale;
-      const W = this.canvas.width;
-      const H = this.canvas.height;
+      this.canvas.width = 64;
+      this.canvas.height = 16;
+      const ctx = this.canvas.getContext('2d');
       const dark = isDarkMode();
-
-      ctx.fillStyle = dark ? '#0E1110' : '#F4F6F5';
-      ctx.fillRect(0, 0, W, H);
-
-      const blocks = document.querySelectorAll('.hero, .card, .btn-primary, .macro, .meal-row, .ring, .scan-cta, .empty-card');
-      for (const el of blocks) {
-        if (el.closest('[hidden]') || el.offsetParent === null) continue;
-        const r = el.getBoundingClientRect();
-        if (r.width <= 0 || r.height <= 0 || r.bottom < window.innerHeight - 170 || r.top > window.innerHeight) continue;
-
-        const x = r.left * s;
-        const y = r.top * s;
-        const w = r.width * s;
-        const h = r.height * s;
-
-        if (el.classList.contains('btn-primary')) {
-          ctx.fillStyle = dark ? '#38B27A' : '#125E3C';
-          ctx.fillRect(x, y, w, h);
-        } else if (el.classList.contains('ring')) {
-          ctx.strokeStyle = dark ? '#38B27A' : '#125E3C';
-          ctx.lineWidth = Math.max(2, 10 * s);
-          ctx.beginPath();
-          ctx.arc(x + w * 0.5, y + h * 0.5, Math.min(w, h) * 0.4, 0, Math.PI * 1.45);
-          ctx.stroke();
-        } else {
-          ctx.fillStyle = dark ? 'rgba(28, 36, 33, 0.92)' : 'rgba(255, 255, 255, 0.92)';
-          ctx.fillRect(x, y, w, h);
-          ctx.strokeStyle = dark ? 'rgba(56, 178, 122, 0.25)' : 'rgba(18, 94, 60, 0.2)';
-          ctx.lineWidth = 1;
-          ctx.strokeRect(x, y, w, h);
-        }
+      const grad = ctx.createLinearGradient(0, 0, 64, 16);
+      if (dark) {
+        grad.addColorStop(0, '#101815');
+        grad.addColorStop(0.5, '#1D332A');
+        grad.addColorStop(1, '#121917');
+      } else {
+        grad.addColorStop(0, '#E9F2EE');
+        grad.addColorStop(0.5, '#FFFFFF');
+        grad.addColorStop(1, '#DCEAE3');
       }
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 64, 16);
       return true;
     },
   };
 
-  /* ── Shared Offscreen WebGL2 Renderer (with clean dispose) ─ */
+  /* ── Shared Offscreen WebGL2 Renderer (with clean dispose) ──────────────── */
   const SharedWebGL = {
     canvas: null,
     gl: null,
@@ -318,7 +501,13 @@ const LG = (() => {
       if (this.gl) return true;
       if (this.failed) return false;
       const cv = document.createElement('canvas');
-      const opts = { alpha: true, premultipliedAlpha: true, antialias: true, powerPreference: 'high-performance', failIfMajorPerformanceCaveat: false };
+      const opts = {
+        alpha: true,
+        premultipliedAlpha: true,
+        antialias: true,
+        powerPreference: 'high-performance',
+        failIfMajorPerformanceCaveat: false,
+      };
       const gl = cv.getContext('webgl2', opts) || cv.getContext('webgl', opts);
       if (!gl) {
         this.failed = true;
@@ -358,12 +547,12 @@ const LG = (() => {
         time: gl.getUniformLocation(prog, 'uTime'),
         dark: gl.getUniformLocation(prog, 'uDark'),
         scroll: gl.getUniformLocation(prog, 'uScroll'),
+        hasRealRefract: gl.getUniformLocation(prog, 'uHasRealRefract'),
         pointer: gl.getUniformLocation(prog, 'uPointer'),
         pill: gl.getUniformLocation(prog, 'uPill'),
         pillActive: gl.getUniformLocation(prog, 'uPillActive'),
         pillStretch: gl.getUniformLocation(prog, 'uPillStretch'),
         sceneTex: gl.getUniformLocation(prog, 'uSceneTex'),
-        hasSceneTex: gl.getUniformLocation(prog, 'uHasSceneTex'),
       };
       return true;
     },
@@ -388,7 +577,7 @@ const LG = (() => {
 
     renderLens(targetCtx, params) {
       if (!this.init()) return false;
-      const { cw, ch, W, H, rect, radius, ptrX, ptrY, pill, pillActive, pillStretch, timeSec, scrollNorm } = params;
+      const { cw, ch, W, H, rect, radius, ptrX, ptrY, pill, pillActive, pillStretch, timeSec, scrollNorm, hasSvg } = params;
       if (cw <= 0 || ch <= 0) return false;
 
       if (this.canvas.width !== cw || this.canvas.height !== ch) {
@@ -397,10 +586,10 @@ const LG = (() => {
       }
 
       const gl = this.gl;
-      if (SceneSampler.capture()) {
+      if (EnvTex.ensure()) {
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, this.sceneTex);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, SceneSampler.canvas);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, EnvTex.canvas);
       }
 
       gl.viewport(0, 0, cw, ch);
@@ -411,7 +600,6 @@ const LG = (() => {
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, this.sceneTex);
       gl.uniform1i(this.uniforms.sceneTex, 0);
-      gl.uniform1f(this.uniforms.hasSceneTex, 1.0);
 
       gl.uniform2f(this.uniforms.size, W, H);
       gl.uniform4f(this.uniforms.rect, rect.left, rect.top, W, H);
@@ -420,6 +608,7 @@ const LG = (() => {
       gl.uniform1f(this.uniforms.time, timeSec);
       gl.uniform1f(this.uniforms.dark, isDarkMode() ? 1.0 : 0.0);
       gl.uniform1f(this.uniforms.scroll, scrollNorm);
+      gl.uniform1f(this.uniforms.hasRealRefract, hasSvg ? 1.0 : 0.0);
       gl.uniform2f(this.uniforms.pointer, ptrX, ptrY);
       gl.uniform4f(this.uniforms.pill, pill.cx, pill.cy, pill.hw, pill.hh);
       gl.uniform1f(this.uniforms.pillActive, pillActive ? 1.0 : 0.0);
@@ -449,7 +638,7 @@ const LG = (() => {
     }
   }
 
-  /* ── Tab Bar Optical Glass Lens ──────────────────────────── */
+  /* ── Tab Bar Optical Glass Lens ───────────────────────────────────────── */
   class GlassLens {
     constructor(el) {
       this.el = el;
@@ -478,7 +667,14 @@ const LG = (() => {
       this.canvas.setAttribute('aria-hidden', 'true');
 
       this.el.insertBefore(this.canvas, this.el.firstChild);
+      this.syncSvg();
       this.scheduleDraw();
+    }
+
+    syncSvg() {
+      const hasSvg = SvgRefraction.update(this.el);
+      document.documentElement.dataset.lgRefract = enabled ? (hasSvg ? 'svg' : 'glass') : 'none';
+      return hasSvg;
     }
 
     setPointer(clientX, clientY) {
@@ -494,6 +690,7 @@ const LG = (() => {
     }
 
     onResize() {
+      this.syncSvg();
       this.scheduleDraw();
     }
 
@@ -514,7 +711,7 @@ const LG = (() => {
       ctx.save();
       roundRectPath(ctx, 0.75, 0.75, Math.max(0, W - 1.5), Math.max(0, H - 1.5), Math.max(0, br - 0.75));
       ctx.lineWidth = 1.4;
-      ctx.strokeStyle = dark ? 'rgba(255, 255, 255, 0.32)' : 'rgba(255, 255, 255, 0.88)';
+      ctx.strokeStyle = dark ? 'rgba(255, 255, 255, 0.34)' : 'rgba(255, 255, 255, 0.90)';
       ctx.stroke();
       ctx.restore();
     }
@@ -524,6 +721,7 @@ const LG = (() => {
       const r = this.el.getBoundingClientRect();
       if (!r.width || !r.height) return;
 
+      const hasSvg = this.syncSvg();
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const W = Math.round(r.width);
       const H = Math.round(r.height);
@@ -577,6 +775,7 @@ const LG = (() => {
         pillStretch: this.pillStretch,
         timeSec,
         scrollNorm: this.scrollNorm,
+        hasSvg,
       });
 
       if (!ok) this.drawFallback2D(W, H, br);
@@ -589,14 +788,13 @@ const LG = (() => {
     }
   }
 
-  /* ── Registry, Toggle Control & Events ───────────────────── */
+  /* ── Registry, Toggle Control & Events ───────────────────────────────── */
   const lenses = new WeakMap();
   const activeEls = new Set();
 
   const ro = typeof ResizeObserver !== 'undefined'
     ? new ResizeObserver((entries) => {
         if (!enabled) return;
-        SceneSampler.dirty = true;
         for (const entry of entries) {
           lenses.get(entry.target)?.onResize();
         }
@@ -631,7 +829,7 @@ const LG = (() => {
 
   function refreshAll() {
     if (!enabled) return;
-    SceneSampler.dirty = true;
+    EnvTex.dirty = true;
     for (const el of activeEls) {
       if (!document.contains(el)) {
         unmount(el);
@@ -649,10 +847,13 @@ const LG = (() => {
     if (!enabled || prefersForcedColors()) {
       unmountAll();
       SharedWebGL.dispose();
+      SvgRefraction.dispose();
+      document.documentElement.dataset.lgRefract = 'none';
       document.documentElement.dataset.lgStatus = prefersForcedColors() ? 'forced-colors' : 'disabled';
       return false;
     }
 
+    EnvTex.dirty = true;
     const glassOk = SharedWebGL.init();
     if (glassOk) {
       const isGl2 = typeof WebGL2RenderingContext !== 'undefined' && SharedWebGL.gl instanceof WebGL2RenderingContext;
@@ -660,7 +861,6 @@ const LG = (() => {
     } else if (!document.documentElement.dataset.lgStatus) {
       document.documentElement.dataset.lgStatus = 'fallback-2d';
     }
-    SceneSampler.dirty = true;
     mountAll();
     refreshAll();
     return true;
@@ -670,7 +870,6 @@ const LG = (() => {
   let lastPtr = null;
   document.addEventListener('pointermove', (e) => {
     if (!enabled || prefersRM() || prefersForcedColors()) return;
-    // Only wake WebGL tabbar highlight when pointer nears the bottom navigation bar
     if (e.clientY < window.innerHeight - 170) return;
     lastPtr = e;
     if (!ptrRAF) {
@@ -689,7 +888,6 @@ const LG = (() => {
     if (!enabled || prefersForcedColors()) return;
     const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
     const norm = Math.min(1, Math.max(0, window.scrollY / maxScroll));
-    SceneSampler.dirty = true;
     if (!scrollRAF) {
       scrollRAF = requestAnimationFrame(() => {
         scrollRAF = 0;
@@ -707,7 +905,6 @@ const LG = (() => {
 
   window.addEventListener('resize', () => {
     if (!enabled) return;
-    SceneSampler.resize();
     refreshAll();
   }, { passive: true });
 
@@ -716,7 +913,11 @@ const LG = (() => {
     for (const m of muts) {
       if (m.type === 'attributes' && m.attributeName === 'data-index' && m.target.classList?.contains('tab-indicator')) {
         const tb = m.target.closest('.tabbar');
-        if (tb) lenses.get(tb)?.scheduleDraw();
+        const lens = tb ? lenses.get(tb) : null;
+        if (lens) {
+          lens.syncSvg();
+          lens.scheduleDraw();
+        }
       }
     }
   });
@@ -748,6 +949,7 @@ const LG = (() => {
     setEnabled: applyEnabledState,
     getStats: () => ({
       enabled,
+      refraction: document.documentElement.dataset.lgRefract || 'none',
       engine: !enabled ? 'material-you' : (SharedWebGL.gl ? 'webgl' : 'canvas2d-fallback'),
       activeLenses: activeEls.size,
       contextType: enabled && SharedWebGL.gl && typeof WebGL2RenderingContext !== 'undefined' && SharedWebGL.gl instanceof WebGL2RenderingContext

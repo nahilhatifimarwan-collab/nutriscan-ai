@@ -1,9 +1,11 @@
 <!doctype html>
-<html lang="es" data-mode="dark">
+<html lang="es" data-mode="dark" data-type="software">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="nutriscan-build" content="7.7.0">
+  <meta name="nutriscan-build" content="7.8.0">
+  <meta name="page-type" content="software">
+  <meta name="site-kind" content="software">
   <title>NutriScan AI — Diario visual de comidas</title>
   <meta name="description" content="Fotografía tu comida y obtén una estimación nutricional instantánea con el motor de NutriScan AI. Diario privado, sin cuentas y sin suscripciones.">
   <meta name="theme-color" content="#0E1110">
@@ -14,18 +16,18 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="NutriScan">
-  <link rel="manifest" href="./manifest.webmanifest?v=7.7.0">
-  <link rel="apple-touch-icon" href="./icons/icon-180.png?v=7.7.0">
-  <link rel="icon" href="./icons/icon-192.png?v=7.7.0" sizes="192x192" type="image/png">
+  <link rel="manifest" href="./manifest.webmanifest?v=7.8.0">
+  <link rel="apple-touch-icon" href="./icons/icon-180.png?v=7.8.0">
+  <link rel="icon" href="./icons/icon-192.png?v=7.8.0" sizes="192x192" type="image/png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=DM+Mono:wght@400;500&family=Figtree:wght@400;500;600;700&family=Noto+Sans+Arabic:wght@400;500;600;700&display=swap">
-  <script src="./assets/boot.js?v=7.7.0"></script>
-  <link rel="stylesheet" href="./assets/app.css?v=7.7.0">
-  <script type="module" src="./assets/app.js?v=7.7.0"></script>
-  <script type="module" src="./assets/apple-fluid.js?v=7.7.0"></script>
-  <script type="module" src="./assets/liquid-glass.js?v=7.7.0"></script>
-  <script type="module" src="./assets/onboarding.js?v=7.7.0"></script>
+  <script src="./assets/boot.js?v=7.8.0"></script>
+  <link rel="stylesheet" href="./assets/app.css?v=7.8.0">
+  <script type="module" src="./assets/app.js?v=7.8.0"></script>
+  <script type="module" src="./assets/apple-fluid.js?v=7.8.0"></script>
+  <script type="module" src="./assets/liquid-glass.js?v=7.8.0"></script>
+  <script type="module" src="./assets/onboarding.js?v=7.8.0"></script>
 </head>
 <body data-mode="dark" data-theme="emerald">
   <div class="aurora" aria-hidden="true">
@@ -63,6 +65,8 @@
     <symbol id="i-flame" viewBox="0 0 24 24"><path d="M12.5 3.5c.8 3.2 4.5 5 4.5 9.5a5 5 0 0 1-10 0c0-2.5 1.2-4.3 2.5-5.8-.2 1.8.8 2.8 1.8 2.8 1.2 0 1.7-1.6 1.2-6.5Z"/></symbol>
     <symbol id="i-award" viewBox="0 0 24 24"><circle cx="12" cy="9" r="5"/><path d="m9.5 13.5-1 7 3.5-2 3.5 2-1-7"/></symbol>
     <symbol id="i-utensils" viewBox="0 0 24 24"><path d="M6.5 3.5v7a2.5 2.5 0 0 0 5 0v-7M9 3.5V20.5M17.5 3.5c0 4 0 7-2 9v8"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3"/><circle cx="12" cy="15.2" r="1"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3.2 5 6.3v5.4c0 4.6 3 8.4 7 9.6 4-1.2 7-5 7-9.6V6.3Z"/><path d="m9.2 12 2 2 3.8-4"/></symbol>
   </svg>
 
   <div id="offlineBanner" class="offline-banner" hidden>
@@ -77,6 +81,9 @@
         <span class="brand-name">NutriScan <span class="brand-ai">AI</span></span>
       </a>
       <div class="topbar-right">
+        <button class="icon-btn topbar-lock-btn" id="lockProfileBtn" type="button" hidden data-i18n-aria="lock_now_aria" aria-label="Bloquear perfil">
+          <svg class="ico"><use href="#i-lock"></use></svg>
+        </button>
         <button class="profile-chip" id="profileSwitcherBtn" type="button" data-i18n-aria="switch_profile_aria" aria-label="Cambiar perfil">
           <span class="profile-chip-avatar" id="profileAvatar">T</span>
           <span class="profile-chip-name" id="profileNameTop">Tú</span>
@@ -592,7 +599,12 @@
                 <span class="muted small" data-i18n="profiles_multi_tag">Multiusuario local</span>
               </div>
               <p class="muted small" data-i18n="profiles_desc">Cada perfil mantiene su propio diario, metas, biometría y planes.</p>
-              <button class="btn btn-secondary btn-sm" id="manageProfilesBtn" type="button" data-i18n="manage_profiles_btn">Gestionar perfiles</button>
+              <div class="settings-actions">
+                <button class="btn btn-secondary btn-sm" id="manageProfilesBtn" type="button" data-i18n="manage_profiles_btn">Gestionar perfiles</button>
+                <button class="btn btn-secondary btn-sm" id="lockProfileSettingsBtn" type="button" hidden>
+                  <svg class="ico"><use href="#i-lock"></use></svg> <span data-i18n="lock_profile_btn">Bloquear ahora</span>
+                </button>
+              </div>
             </div>
 
             <hr class="settings-divider">
@@ -850,7 +862,7 @@
         </div>
 
         <footer class="app-footer">
-          <p><span class="brand-inline">NutriScan<span class="brand-ai">AI</span></span> · <span data-i18n="footer_meta">v7.5.2 · Código abierto MIT</span></p>
+          <p><span class="brand-inline">NutriScan<span class="brand-ai">AI</span></span> · <span data-i18n="footer_meta">v7.8.0 · Código abierto MIT</span></p>
           <p class="fineprint" data-i18n="footer_note">Funciona en tu navegador sin cuentas ni suscripciones.</p>
         </footer>
       </section>
@@ -930,6 +942,30 @@
       <div class="modal-grab" aria-hidden="true"></div>
       <button class="icon-btn modal-close" type="button" data-close-shopping data-i18n-aria="close_btn" aria-label="Cerrar"><svg class="ico"><use href="#i-close"></use></svg></button>
       <div id="shoppingModalContent"></div>
+    </div>
+  </div>
+
+  <div class="modal" id="authModal" hidden>
+    <div class="modal-backdrop" data-close-auth></div>
+    <div class="modal-sheet glass auth-sheet" role="dialog" aria-modal="true" aria-labelledby="authModalTitle">
+      <div class="modal-grab" aria-hidden="true"></div>
+      <button class="icon-btn modal-close" type="button" id="authCloseBtn" data-close-auth data-i18n-aria="close_btn" aria-label="Cerrar"><svg class="ico"><use href="#i-close"></use></svg></button>
+      <div class="auth-head">
+        <span class="auth-shield"><svg class="ico"><use href="#i-shield"></use></svg></span>
+        <div>
+          <h2 class="modal-title" id="authModalTitle" style="padding-inline-end:36px">Seguridad</h2>
+          <p class="muted small" id="authModalSub"></p>
+        </div>
+      </div>
+      <form id="authModalForm" class="auth-form">
+        <input class="field" id="authModalInput" type="password" autocomplete="off" maxlength="64">
+        <p class="status error" id="authModalError" hidden></p>
+        <div class="modal-actions auth-actions">
+          <button class="btn btn-primary" id="authModalPrimaryBtn" type="submit">Continuar</button>
+          <button class="btn btn-secondary" id="authModalSecondaryBtn" type="button" hidden>Exportar sin cifrar</button>
+          <button class="btn btn-quiet" id="authModalCancelBtn" type="button" data-i18n="cancel_btn">Cancelar</button>
+        </div>
+      </form>
     </div>
   </div>
 

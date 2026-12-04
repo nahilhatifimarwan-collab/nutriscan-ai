@@ -27,6 +27,7 @@ import {
   scaleItemWithMultiplier,
 } from './core.js';
 import { reviewItemHtml, totalsBlockHtml } from './render.js';
+import { esc } from './core.js';
 import { t, tCount, getSavedLang } from './i18n.js';
 
 const SCAN_CACHE_KEY = 'nutriscan_scan_cache_v1';
@@ -328,16 +329,16 @@ export function createScanner(ctx) {
     });
     elements.count.textContent = `${tCount('food_one', 'food_many', draft.items.length, L)} · ${tCount('verified_one', 'verified_many', matched, L)}`;
     elements.items.innerHTML = draft.items.map(reviewItemHtml).join('')
-      || `<p class="muted small">${t('no_items_left', L)}</p>`;
+      || `<p class="muted small">${esc(t('no_items_left', L))}</p>`;
 
     const missing = draft.items.filter((item) => item.nutritionStatus === 'unavailable');
     const pending = draft.items.filter((item) => item.nutritionStatus === 'pending');
     const notices = [];
     if (missing.length) {
-      notices.push(`<strong>${t('missing_items_warn', L, { count: tCount('food_one', 'food_many', missing.length, L) })}</strong>`);
+      notices.push(`<strong>${esc(t('missing_items_warn', L, { count: tCount('food_one', 'food_many', missing.length, L) }))}</strong>`);
     }
     if (pending.length) {
-      notices.push(`<strong>${t('pending_items_warn', L, { count: tCount('food_one', 'food_many', pending.length, L) })}</strong>`);
+      notices.push(`<strong>${esc(t('pending_items_warn', L, { count: tCount('food_one', 'food_many', pending.length, L) }))}</strong>`);
     }
     elements.warnings.innerHTML = notices.length
       ? `<div class="warning-list">${notices.join('<br>')}</div>`

@@ -29,6 +29,11 @@ export function checkDualRateLimit(scope, ip, {
   dailyLimit = 40,
   dailyWindowMs = 24 * 60 * 60 * 1000,
 } = {}) {
+  const globalBurst = checkRateLimit(`${scope}:global:burst`, {
+    limit: Math.max(burstLimit * 20, 120),
+    windowMs: burstWindowMs,
+  });
+  if (!globalBurst.allowed) return globalBurst;
   const burst = checkRateLimit(`${scope}:burst:${ip}`, { limit: burstLimit, windowMs: burstWindowMs });
   if (!burst.allowed) return burst;
   return checkRateLimit(`${scope}:daily:${ip}`, { limit: dailyLimit, windowMs: dailyWindowMs });

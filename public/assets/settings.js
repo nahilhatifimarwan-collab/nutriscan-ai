@@ -26,6 +26,8 @@ import {
   computeTotals,
   normalizeItem,
   safeJsonParse,
+  encryptJsonPayload,
+  decryptJsonPayload,
 } from './core.js';
 import { icon } from './render.js';
 import { applyLanguage, t, tCount, normalizeLang } from './i18n.js';
@@ -293,13 +295,21 @@ export function setupSettings(ctx) {
 
   async function exportBackup() {
     const button = $('#exportBtn');
-    button.disabled = true;
     const L = lang();
+    if (!state.meals.length) {
+      toast(t('clear_all_empty', L), 'error');
+      return;
+    }
+
+    let encryptionPass = '';
+    if (typeof window.openSecurityDialog === 'function') {
+      const choice = await window.openSecurityDialog({ mode: 'backup-encrypt' });
+      if (choice.action === 'cancel') return;
+      if (choice.action === 'primary') encryptionPass = choice.value;
+    }
+
+    button.disabled = true;
     try {
-      if (!state.meals.length) {
-        toast(t('clear_all_empty', L), 'error');
-        return;
-      }
       const cache = new Map();
       for (const meal of state.meals) {
         if (!meal.imageId || cache.has(meal.imageId)) continue;
@@ -321,7 +331,7 @@ export function setupSettings(ctx) {
         totals: meal.totals || computeTotals(meal.items || []),
         image: meal.imageId ? cache.get(meal.imageId) || null : null,
       }));
-      const payload = {
+      const plainPayload = {
         app: 'NutriScan AI',
         format: 'nutriscan-backup',
         version: 2,
@@ -329,8 +339,11 @@ export function setupSettings(ctx) {
         goals: state.goals,
         meals,
       };
-      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-      downloadBlob(blob, `nutriscan-backup-${localDateKey()}.json`);
+      const outPayload = encryptionPass
+        ? await encryptJsonPayload(plainPayload, encryptionPass)
+        : plainPayload;
+      const blob = new Blob([JSON.stringify(outPayload, null, 2)], { type: 'application/json' });
+      downloadBlob(blob, `nutriscan-backup${encryptionPass ? '-encrypted' : ''}-${localDateKey()}.json`);
       toast(t('backup_done', L, { size: formatBytes(blob.size) }));
     } catch (error) {
       toast(error.message, 'error');
@@ -411,7 +424,19 @@ export function setupSettings(ctx) {
     const button = importMode === 'replace' ? $('#importReplaceBtn') : $('#importMergeBtn');
     button.disabled = true;
     try {
-      const payload = safeJsonParse(await file.text());
+      let payload = safeJsonParse(await file.text());
+      if (payload?.format === 'nutriscan-encrypted-backup' && payload?.ciphertext) {
+        if (typeof window.openSecurityDialog !== 'function') {
+          toast(t('backup_decrypt_err', L), 'error');
+          return;
+        }
+        const decrypted = await window.openSecurityDialog({
+          mode: 'backup-decrypt',
+          envelope: payload,
+        });
+        if (!decrypted || decrypted.action !== 'decrypted') return;
+        payload = decrypted.payload;
+      }
       const rawMeals = Array.isArray(payload)
         ? payload
         : (Array.isArray(payload?.meals) ? payload.meals : []);
@@ -615,13 +640,14 @@ export function setupSettings(ctx) {
     toast(t(enabled ? 'glass_mode_on_toast' : 'glass_mode_off_toast', L));
   });
   $('#manageProfilesBtn')?.addEventListener('click', () => window.openProfileSwitcher?.());
+  $('#lockProfileSettingsBtn')?.addEventListener('click', () => window.lockActiveProfile?.());
   $('#replayOnboardingBtn')?.addEventListener('click', () => {
     window.__nutriscanOnboarding?.show({ name: state.profile, lang: lang() });
   });
 
   function updateVersionLabel() {
     const label = $('#appVersion');
-    if (label) label.textContent = `v${window.NutriScanBoot?.build || '7.7.0'}`;
+    if (label) label.textContent = `v${window.NutriScanBoot?.build || '7.8.0'}`;
   }
 
   $('#forceUpdateBtn')?.addEventListener('click', async () => {
@@ -661,6 +687,7 @@ export function setupSettings(ctx) {
     updateVersionLabel();
     if (typeof window.applyAdvancedMode === 'function') window.applyAdvancedMode();
     if (typeof window.applyLiquidGlassMode === 'function') window.applyLiquidGlassMode();
+    if (typeof window.syncSecurityButtons === 'function') window.syncSecurityButtons();
   }
 
   return {
