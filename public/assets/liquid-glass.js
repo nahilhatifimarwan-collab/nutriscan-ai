@@ -23,6 +23,7 @@ const LG = (() => {
   const SVG_DEFS_ID = 'lg-svg-defs';
   const FILTER_ID = 'lg-tabbar-filter';
   const SVG_NS = 'http://www.w3.org/2000/svg';
+  const XLINK_NS = 'http://www.w3.org/1999/xlink';
 
   const prefersRM = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const prefersForcedColors = () => window.matchMedia?.('(forced-colors: active)').matches;
@@ -85,6 +86,8 @@ const LG = (() => {
     feImgEl: null,
     feDispEl: null,
     mapCanvas: document.createElement('canvas'),
+    blobUrl: '',
+    pendingSeq: 0,
     lastKey: '',
 
     ensureFilter() {
@@ -105,35 +108,29 @@ const LG = (() => {
       const defs = document.createElementNS(SVG_NS, 'defs');
       const filter = document.createElementNS(SVG_NS, 'filter');
       filter.id = FILTER_ID;
-      filter.setAttribute('x', '-8%');
-      filter.setAttribute('y', '-8%');
-      filter.setAttribute('width', '116%');
-      filter.setAttribute('height', '116%');
-      filter.setAttribute('filterUnits', 'objectBoundingBox');
-      filter.setAttribute('primitiveUnits', 'userSpaceOnUse');
+      filter.setAttribute('x', '0%');
+      filter.setAttribute('y', '0%');
+      filter.setAttribute('width', '100%');
+      filter.setAttribute('height', '100%');
       filter.setAttribute('color-interpolation-filters', 'sRGB');
-
-      const blur = document.createElementNS(SVG_NS, 'feGaussianBlur');
-      blur.setAttribute('in', 'SourceGraphic');
-      blur.setAttribute('stdDeviation', '1.0');
-      blur.setAttribute('result', 'softSource');
 
       const feImg = document.createElementNS(SVG_NS, 'feImage');
       feImg.id = 'lg-disp-img';
       feImg.setAttribute('x', '0');
       feImg.setAttribute('y', '0');
+      feImg.setAttribute('width', '100%');
+      feImg.setAttribute('height', '100%');
       feImg.setAttribute('preserveAspectRatio', 'none');
       feImg.setAttribute('result', 'dispMap');
 
       const disp = document.createElementNS(SVG_NS, 'feDisplacementMap');
-      disp.setAttribute('in', 'softSource');
+      disp.setAttribute('in', 'SourceGraphic');
       disp.setAttribute('in2', 'dispMap');
-      disp.setAttribute('scale', '32');
+      disp.setAttribute('scale', '42');
       disp.setAttribute('xChannelSelector', 'R');
       disp.setAttribute('yChannelSelector', 'G');
-      disp.setAttribute('result', 'refracted');
 
-      filter.append(blur, feImg, disp);
+      filter.append(feImg, disp);
       defs.appendChild(filter);
       svg.appendChild(defs);
       document.body.appendChild(svg);
@@ -186,9 +183,9 @@ const LG = (() => {
       const hw = W * 0.5;
       const hh = H * 0.5;
       const radius = Math.min(br, hw, hh);
-      const bezel = Math.min(22, Math.min(hw, hh) * 0.68);
-      const pillBezel = Math.min(13, Math.min(pillHw, pillHh) * 0.54);
-      const maxDisp = 32; // matches feDisplacementMap scale
+      const bezel = Math.min(24, Math.min(hw, hh) * 0.72);
+      const pillBezel = Math.min(14, Math.min(pillHw, pillHh) * 0.58);
+      const maxDisp = 42;
       const maxShiftPx = maxDisp * 0.5;
 
       for (let py = 0; py < ch; py += 1) {
@@ -207,15 +204,13 @@ const LG = (() => {
             const [nx, ny] = roundedRectNormal(relX, relY, hw, hh, radius);
             if (depth < bezel) {
               const t = depth / bezel;
-              // Physical Snell deflection bends rays outward at convex rim
-              const s = Math.min(3.2, bezelSlope(t));
-              const mag = (s / 3.2) * maxShiftPx * 0.92;
+              const s = Math.min(3.4, bezelSlope(t));
+              const mag = (s / 3.4) * maxShiftPx * 0.94;
               dx -= nx * mag;
               dy -= ny * mag;
             } else {
-              // Gentle magnifying glass dome curvature across center
-              dx -= (relX / hw) * 2.2;
-              dy -= (relY / hh) * 1.4;
+              dx -= (relX / hw) * 2.8;
+              dy -= (relY / hh) * 1.8;
             }
 
             if (hasPill) {
@@ -225,8 +220,8 @@ const LG = (() => {
               if (pDist < 0 && -pDist < pillBezel) {
                 const pt = -pDist / pillBezel;
                 const [pnx, pny] = roundedRectNormal(pRelX, pRelY, pillHw, pillHh, pillR);
-                const ps = Math.min(2.6, bezelSlope(pt));
-                const pmag = (ps / 2.6) * maxShiftPx * 0.55;
+                const ps = Math.min(2.8, bezelSlope(pt));
+                const pmag = (ps / 2.8) * maxShiftPx * 0.62;
                 dx -= pnx * pmag;
                 dy -= pny * pmag;
               }
@@ -247,16 +242,34 @@ const LG = (() => {
       }
 
       ctx.putImageData(imgData, 0, 0);
-      const dataUrl = this.mapCanvas.toDataURL('image/png');
-
-      this.feImgEl.setAttribute('width', String(W));
-      this.feImgEl.setAttribute('height', String(H));
-      this.feImgEl.setAttribute('href', dataUrl);
       this.feDispEl.setAttribute('scale', String(maxDisp));
+
+      const seq = ++this.pendingSeq;
+      if (typeof this.mapCanvas.toBlob === 'function') {
+        this.mapCanvas.toBlob((blob) => {
+          if (!blob || !this.feImgEl || seq !== this.pendingSeq || !enabled) return;
+          const prevUrl = this.blobUrl;
+          const nextUrl = URL.createObjectURL(blob);
+          this.blobUrl = nextUrl;
+          this.feImgEl.setAttribute('href', nextUrl);
+          this.feImgEl.setAttributeNS(XLINK_NS, 'xlink:href', nextUrl);
+          if (prevUrl) setTimeout(() => URL.revokeObjectURL(prevUrl), 250);
+          lenses.get(el)?.scheduleDraw();
+        }, 'image/png');
+      } else {
+        const dataUrl = this.mapCanvas.toDataURL('image/png');
+        this.feImgEl.setAttribute('href', dataUrl);
+        this.feImgEl.setAttributeNS(XLINK_NS, 'xlink:href', dataUrl);
+      }
       return true;
     },
 
     dispose() {
+      this.pendingSeq += 1;
+      if (this.blobUrl) {
+        try { URL.revokeObjectURL(this.blobUrl); } catch { /* ignore */ }
+        this.blobUrl = '';
+      }
       if (this.svgEl) {
         this.svgEl.remove();
         this.svgEl = null;
@@ -382,49 +395,48 @@ const LG = (() => {
       vec3 ptrLight = normalize(vec3(ptrVec * 2.2, 0.55));
       float specPtr = pow(max(dot(normal, normalize(ptrLight + viewDir)), 0.0), 28.0) * exp(-length(ptrVec) * 2.2);
 
-      // Subtle prismatic rainbow diffraction along outer glass meniscus
+      // Subtle chromatic edge dispersion along curved glass bevel only
       vec3 prismTint = vec3(
-        0.55 + 0.45 * sin(n2d.x * 2.4 + 0.2),
-        0.72 + 0.28 * cos(n2d.y * 2.1 + 1.0),
-        0.80 + 0.20 * sin((n2d.x + n2d.y) * 2.2 + 2.1)
+        0.78 + 0.22 * sin(n2d.x * 2.4 + 0.2),
+        0.92 + 0.08 * cos(n2d.y * 2.1 + 1.0),
+        0.96 + 0.04 * sin((n2d.x + n2d.y) * 2.2 + 2.1)
       );
-      vec3 neutralRim = uDark > 0.5 ? vec3(0.86, 0.98, 0.93) : vec3(1.0);
-      vec3 tintRim = mix(neutralRim, prismTint, dispStrength * 0.48);
+      vec3 crystalRim = vec3(1.0);
+      vec3 tintRim = mix(crystalRim, prismTint, dispStrength * 0.42);
 
-      float borderLine = 1.0 - smoothstep(0.25, 1.65, depth);
-      float dirBorder = 0.42 + 0.58 * clamp(dot(normalize(vec2(-0.45, -0.88)), n2d) * 0.5 + 0.5, 0.0, 1.0);
+      float borderLine = 1.0 - smoothstep(0.25, 1.55, depth);
+      float dirBorder = 0.36 + 0.64 * clamp(dot(normalize(vec2(-0.45, -0.88)), n2d) * 0.5 + 0.5, 0.0, 1.0);
+      float oppositeBounce = 0.16 * clamp(dot(normalize(vec2(0.45, 0.88)), n2d) * 0.5 + 0.5, 0.0, 1.0);
 
-      // Keep glass interior crystal-clear so real DOM backdrop-filter refraction shows cleanly!
-      float specTotal = fresnel * smoothstep(0.0, 0.9, tBevel) * (uDark > 0.5 ? 0.55 : 0.85)
-        + specKey * (uDark > 0.5 ? 0.62 : 0.88)
-        + specPtr * (uDark > 0.5 ? 0.48 : 0.65);
+      // Pure crystal specular rim & pill droplet catchlights (never muddy center)
+      float rimPower = smoothstep(0.42, 1.0, tBevel);
+      float outerSpec = fresnel * rimPower * (uDark > 0.5 ? 0.38 : 0.62)
+        + specKey * rimPower * (uDark > 0.5 ? 0.45 : 0.72)
+        + specPtr * (0.28 + 0.42 * rimPower);
 
-      vec3 accumColor = tintRim * specTotal;
-      accumColor += tintRim * borderLine * dirBorder * (uDark > 0.5 ? 0.64 : 0.95);
-      accumColor += vec3(0.28, 0.86, 0.60) * (pillLip * 0.52 + pillCore * 0.08 + exp(-length(ptrVec) * 2.6) * 0.09);
+      float pillSpec = pillLip * (uDark > 0.5 ? 0.46 : 0.75) + pillCore * 0.04;
+
+      vec3 specColor = tintRim * (outerSpec + borderLine * (dirBorder + oppositeBounce) * (uDark > 0.5 ? 0.55 : 0.88));
+      specColor += crystalRim * pillSpec;
 
       if (uHasRealRefract < 0.5) {
-        accumColor = mix(prismEnv * 0.28, accumColor, 0.72);
+        specColor = mix(prismEnv * 0.14, specColor, 0.84);
       }
 
-      // Ultra-low interior opacity when SVG backdrop displacement is active
-      float baseInteriorAlpha = uHasRealRefract > 0.5
-        ? (uDark > 0.5 ? 0.025 : 0.04)
-        : (uDark > 0.5 ? 0.14 : 0.18);
-
-      float featureAlpha = clamp(
-        fresnel * pow(tBevel, 1.35) * 0.68
-        + specKey * 0.58
-        + specPtr * 0.42
-        + borderLine * dirBorder * 0.82
-        + pillLip * 0.65
-        + pillCore * 0.14,
+      // Premultiplied alpha: 0.0 in center so real SVG + CSS backdrop-filter glass shines 100% through!
+      float alpha = clamp(
+        fresnel * rimPower * 0.42
+        + specKey * rimPower * 0.36
+        + specPtr * 0.26
+        + borderLine * (dirBorder + oppositeBounce) * (uDark > 0.5 ? 0.52 : 0.80)
+        + pillLip * 0.42
+        + pillCore * 0.05
+        + (uHasRealRefract < 0.5 ? 0.06 : 0.0),
         0.0,
-        0.92
-      );
+        0.86
+      ) * mask;
 
-      float finalAlpha = clamp(max(baseInteriorAlpha, featureAlpha), 0.0, 0.95);
-      gl_FragColor = vec4(accumColor, finalAlpha * mask);
+      gl_FragColor = vec4(specColor * alpha, alpha);
     }
   `;
 
