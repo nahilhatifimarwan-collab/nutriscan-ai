@@ -115,7 +115,7 @@ const LG = (() => {
 
       const blur = document.createElementNS(SVG_NS, 'feGaussianBlur');
       blur.setAttribute('in', 'SourceGraphic');
-      blur.setAttribute('stdDeviation', '1.6');
+      blur.setAttribute('stdDeviation', '1.0');
       blur.setAttribute('result', 'softSource');
 
       const feImg = document.createElementNS(SVG_NS, 'feImage');
@@ -128,7 +128,7 @@ const LG = (() => {
       const disp = document.createElementNS(SVG_NS, 'feDisplacementMap');
       disp.setAttribute('in', 'softSource');
       disp.setAttribute('in2', 'dispMap');
-      disp.setAttribute('scale', '26');
+      disp.setAttribute('scale', '32');
       disp.setAttribute('xChannelSelector', 'R');
       disp.setAttribute('yChannelSelector', 'G');
       disp.setAttribute('result', 'refracted');
@@ -161,13 +161,17 @@ const LG = (() => {
 
       this.ensureFilter();
 
-      const pillInd = ind ? ind.getBoundingClientRect() : null;
-      const hasPill = Boolean(pillInd && pillInd.width > 0 && pillInd.height > 0);
-      const pillCx = hasPill ? (pillInd.left - rect.left + pillInd.width * 0.5) : W * 0.5;
-      const pillCy = hasPill ? (pillInd.top - rect.top + pillInd.height * 0.5) : H * 0.5;
-      const pillHw = hasPill ? pillInd.width * 0.5 : 40;
-      const pillHh = hasPill ? pillInd.height * 0.5 : 20;
-      const pillR = Math.max(8, Math.min(pillHw, pillHh) * 0.85);
+      const pillInd = ind;
+      const hasPill = Boolean(pillInd);
+      const activeIdxNum = Math.max(0, Math.min(4, Number.parseInt(activeIdx, 10) || 0));
+      const isRtl = getComputedStyle(el).direction === 'rtl';
+      const innerW = Math.max(40, W - 12);
+      const slotW = innerW / 5;
+      const pillCx = isRtl ? (W - 6 - (activeIdxNum + 0.5) * slotW) : (6 + (activeIdxNum + 0.5) * slotW);
+      const pillCy = H * 0.5;
+      const pillHw = slotW * 0.5;
+      const pillHh = Math.max(14, (H - 12) * 0.5);
+      const pillR = Math.max(10, Math.min(pillHw, pillHh) * 0.85);
 
       const scaleFactor = W > 320 ? 0.5 : 0.75;
       const cw = Math.max(80, Math.round(W * scaleFactor));
@@ -182,9 +186,9 @@ const LG = (() => {
       const hw = W * 0.5;
       const hh = H * 0.5;
       const radius = Math.min(br, hw, hh);
-      const bezel = Math.min(20, Math.min(hw, hh) * 0.64);
-      const pillBezel = Math.min(12, Math.min(pillHw, pillHh) * 0.52);
-      const maxDisp = 28; // matches feDisplacementMap scale
+      const bezel = Math.min(22, Math.min(hw, hh) * 0.68);
+      const pillBezel = Math.min(13, Math.min(pillHw, pillHh) * 0.54);
+      const maxDisp = 32; // matches feDisplacementMap scale
       const maxShiftPx = maxDisp * 0.5;
 
       for (let py = 0; py < ch; py += 1) {
@@ -739,25 +743,26 @@ const LG = (() => {
       const pill = { cx: W * 0.5, cy: H * 0.5, hw: 40, hh: 20 };
       const ind = this.el.querySelector('.tab-indicator');
       if (ind) {
-        const ir = ind.getBoundingClientRect();
-        if (ir.width > 0 && ir.height > 0) {
-          pillActive = true;
-          this.pillTargetCx = ir.left - r.left + ir.width * 0.5;
-          if (!this.pillCx) this.pillCx = this.pillTargetCx;
-          const delta = this.pillTargetCx - this.pillCx;
-          this.pillCx += delta * 0.34;
+        pillActive = true;
+        const idx = Math.max(0, Math.min(4, Number.parseInt(ind.dataset.index || '0', 10) || 0));
+        const isRtl = getComputedStyle(this.el).direction === 'rtl';
+        const innerW = Math.max(40, W - 12);
+        const slotW = innerW / 5;
+        this.pillTargetCx = isRtl ? (W - 6 - (idx + 0.5) * slotW) : (6 + (idx + 0.5) * slotW);
+        if (!this.pillCx) this.pillCx = this.pillTargetCx;
+        const delta = this.pillTargetCx - this.pillCx;
+        if (prefersRM() || Math.abs(delta) <= 0.45) {
+          this.pillCx = this.pillTargetCx;
+          this.pillStretch = 0;
+        } else {
+          this.pillCx += delta * 0.36;
           this.pillStretch = Math.min(1, Math.abs(delta) / 26);
-          pill.cx = this.pillCx;
-          pill.cy = ir.top - r.top + ir.height * 0.5;
-          pill.hw = ir.width * 0.5;
-          pill.hh = ir.height * 0.5;
-          if (Math.abs(delta) > 0.6 && !prefersRM()) {
-            this.scheduleDraw();
-          } else {
-            this.pillCx = this.pillTargetCx;
-            this.pillStretch = 0;
-          }
+          this.scheduleDraw();
         }
+        pill.cx = this.pillCx;
+        pill.cy = H * 0.5;
+        pill.hw = slotW * 0.5;
+        pill.hh = Math.max(14, (H - 12) * 0.5);
       }
 
       const timeSec = prefersRM() ? 1.5 : (performance.now() - this.startTime) * 0.001;
