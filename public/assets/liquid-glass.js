@@ -108,29 +108,37 @@ const LG = (() => {
       const defs = document.createElementNS(SVG_NS, 'defs');
       const filter = document.createElementNS(SVG_NS, 'filter');
       filter.id = FILTER_ID;
-      filter.setAttribute('x', '0%');
-      filter.setAttribute('y', '0%');
-      filter.setAttribute('width', '100%');
-      filter.setAttribute('height', '100%');
+      filter.setAttribute('filterUnits', 'objectBoundingBox');
+      filter.setAttribute('primitiveUnits', 'userSpaceOnUse');
+      filter.setAttribute('x', '0');
+      filter.setAttribute('y', '0');
+      filter.setAttribute('width', '1');
+      filter.setAttribute('height', '1');
       filter.setAttribute('color-interpolation-filters', 'sRGB');
+
+      // Pre-displacement soft glass frost so curved refraction edges remain razor sharp
+      const blur = document.createElementNS(SVG_NS, 'feGaussianBlur');
+      blur.setAttribute('in', 'SourceGraphic');
+      blur.setAttribute('stdDeviation', '1.9');
+      blur.setAttribute('result', 'frosted');
 
       const feImg = document.createElementNS(SVG_NS, 'feImage');
       feImg.id = 'lg-disp-img';
       feImg.setAttribute('x', '0');
       feImg.setAttribute('y', '0');
-      feImg.setAttribute('width', '100%');
-      feImg.setAttribute('height', '100%');
+      feImg.setAttribute('width', '560');
+      feImg.setAttribute('height', '68');
       feImg.setAttribute('preserveAspectRatio', 'none');
       feImg.setAttribute('result', 'dispMap');
 
       const disp = document.createElementNS(SVG_NS, 'feDisplacementMap');
-      disp.setAttribute('in', 'SourceGraphic');
+      disp.setAttribute('in', 'frosted');
       disp.setAttribute('in2', 'dispMap');
-      disp.setAttribute('scale', '42');
+      disp.setAttribute('scale', '54');
       disp.setAttribute('xChannelSelector', 'R');
       disp.setAttribute('yChannelSelector', 'G');
 
-      filter.append(feImg, disp);
+      filter.append(blur, feImg, disp);
       defs.appendChild(filter);
       svg.appendChild(defs);
       document.body.appendChild(svg);
@@ -151,7 +159,7 @@ const LG = (() => {
 
       const ind = el.querySelector('.tab-indicator');
       const activeIdx = ind?.dataset?.index || '0';
-      const br = Math.round(parseFloat(getComputedStyle(el).borderTopLeftRadius) || 20);
+      const br = Math.round(parseFloat(getComputedStyle(el).borderTopLeftRadius) || H * 0.5);
       const key = `${W}x${H}:${br}:${activeIdx}`;
       if (key === this.lastKey) return true;
       this.lastKey = key;
@@ -168,11 +176,10 @@ const LG = (() => {
       const pillCy = H * 0.5;
       const pillHw = slotW * 0.5;
       const pillHh = Math.max(14, (H - 12) * 0.5);
-      const pillR = Math.max(10, Math.min(pillHw, pillHh) * 0.85);
+      const pillR = Math.min(pillHw, pillHh);
 
-      const scaleFactor = W > 320 ? 0.5 : 0.75;
-      const cw = Math.max(80, Math.round(W * scaleFactor));
-      const ch = Math.max(24, Math.round(H * scaleFactor));
+      const cw = W;
+      const ch = H;
       this.mapCanvas.width = cw;
       this.mapCanvas.height = ch;
 
@@ -183,16 +190,16 @@ const LG = (() => {
       const hw = W * 0.5;
       const hh = H * 0.5;
       const radius = Math.min(br, hw, hh);
-      const bezel = Math.min(24, Math.min(hw, hh) * 0.72);
-      const pillBezel = Math.min(14, Math.min(pillHw, pillHh) * 0.58);
-      const maxDisp = 42;
+      const bezel = Math.min(26, Math.min(hw, hh) * 0.78);
+      const pillBezel = Math.min(16, Math.min(pillHw, pillHh) * 0.65);
+      const maxDisp = 54;
       const maxShiftPx = maxDisp * 0.5;
 
       for (let py = 0; py < ch; py += 1) {
-        const y = (py + 0.5) / scaleFactor;
+        const y = py + 0.5;
         const relY = y - hh;
         for (let px = 0; px < cw; px += 1) {
-          const x = (px + 0.5) / scaleFactor;
+          const x = px + 0.5;
           const relX = x - hw;
 
           const dist = signedRoundRectDist(relX, relY, hw, hh, radius);
@@ -204,13 +211,14 @@ const LG = (() => {
             const [nx, ny] = roundedRectNormal(relX, relY, hw, hh, radius);
             if (depth < bezel) {
               const t = depth / bezel;
-              const s = Math.min(3.4, bezelSlope(t));
-              const mag = (s / 3.4) * maxShiftPx * 0.94;
+              const edgePull = Math.pow(1 - t, 1.55) * 0.94 + Math.min(1.0, bezelSlope(t) * 0.35) * 0.06;
+              const mag = edgePull * maxShiftPx;
               dx -= nx * mag;
               dy -= ny * mag;
             } else {
-              dx -= (relX / hw) * 2.8;
-              dy -= (relY / hh) * 1.8;
+              // Subtle center cylindrical lens expansion so content magnifies slightly inside glass
+              dx -= (relX / hw) * 4.5;
+              dy -= (relY / hh) * 5.2;
             }
 
             if (hasPill) {
@@ -220,8 +228,8 @@ const LG = (() => {
               if (pDist < 0 && -pDist < pillBezel) {
                 const pt = -pDist / pillBezel;
                 const [pnx, pny] = roundedRectNormal(pRelX, pRelY, pillHw, pillHh, pillR);
-                const ps = Math.min(2.8, bezelSlope(pt));
-                const pmag = (ps / 2.8) * maxShiftPx * 0.62;
+                const pPull = Math.pow(1 - pt, 1.45);
+                const pmag = pPull * maxShiftPx * 0.64;
                 dx -= pnx * pmag;
                 dy -= pny * pmag;
               }
@@ -242,25 +250,15 @@ const LG = (() => {
       }
 
       ctx.putImageData(imgData, 0, 0);
+      this.feImgEl.setAttribute('width', String(W));
+      this.feImgEl.setAttribute('height', String(H));
       this.feDispEl.setAttribute('scale', String(maxDisp));
 
-      const seq = ++this.pendingSeq;
-      if (typeof this.mapCanvas.toBlob === 'function') {
-        this.mapCanvas.toBlob((blob) => {
-          if (!blob || !this.feImgEl || seq !== this.pendingSeq || !enabled) return;
-          const prevUrl = this.blobUrl;
-          const nextUrl = URL.createObjectURL(blob);
-          this.blobUrl = nextUrl;
-          this.feImgEl.setAttribute('href', nextUrl);
-          this.feImgEl.setAttributeNS(XLINK_NS, 'xlink:href', nextUrl);
-          if (prevUrl) setTimeout(() => URL.revokeObjectURL(prevUrl), 250);
-          lenses.get(el)?.scheduleDraw();
-        }, 'image/png');
-      } else {
-        const dataUrl = this.mapCanvas.toDataURL('image/png');
-        this.feImgEl.setAttribute('href', dataUrl);
-        this.feImgEl.setAttributeNS(XLINK_NS, 'xlink:href', dataUrl);
-      }
+      // Synchronous inline PNG data URI + explicit px dimensions avoids Chrome backdrop-filter blob race
+      const dataUrl = this.mapCanvas.toDataURL('image/png');
+      this.feImgEl.setAttribute('href', dataUrl);
+      this.feImgEl.setAttributeNS(XLINK_NS, 'xlink:href', dataUrl);
+      lenses.get(el)?.scheduleDraw();
       return true;
     },
 
@@ -353,7 +351,7 @@ const LG = (() => {
       if (uPillActive > 0.5) {
         vec2 pp = localPx - uPill.xy;
         vec2 pb = uPill.zw * vec2(1.0 + uPillStretch * 0.16, 1.0 - uPillStretch * 0.08);
-        float pr = max(6.0, min(pb.x, pb.y) * 0.82);
+        float pr = max(6.0, min(pb.x, pb.y));
         float pDist = sdRoundBox(pp, pb, pr);
         float pDepth = max(0.0, -pDist);
         float pBezel = min(13.0, min(pb.x, pb.y) * 0.56);

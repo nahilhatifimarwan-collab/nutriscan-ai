@@ -2692,40 +2692,41 @@ body.account-locked .chat-panel {
 
 html[data-liquid-glass="on"][data-lg-refract="svg"] .tab-indicator,
 html[data-liquid-glass="on"][data-lg-refract="glass"] .tab-indicator {
-  border-radius: 16px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.05) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.20) 0%, rgba(255, 255, 255, 0.06) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.34);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.42),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.08),
-    0 4px 14px -2px rgba(0, 0, 0, 0.35);
+    inset 0 1px 0 rgba(255, 255, 255, 0.52),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.10),
+    0 4px 16px -2px rgba(0, 0, 0, 0.34);
 }
 
 html[data-mode="light"][data-liquid-glass="on"][data-lg-refract="svg"] .tab-indicator,
 html[data-mode="light"][data-liquid-glass="on"][data-lg-refract="glass"] .tab-indicator {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.80) 0%, rgba(255, 255, 255, 0.48) 100%);
-  border-color: rgba(255, 255, 255, 0.90);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.82) 0%, rgba(255, 255, 255, 0.44) 100%);
+  border-color: rgba(255, 255, 255, 0.94);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 1),
     0 4px 14px -4px rgba(18, 29, 24, 0.16);
 }
 
 html[data-liquid-glass="on"][data-lg-refract="svg"] .tabbar {
-  background: rgba(255, 255, 255, 0.06);
-  -webkit-backdrop-filter: url(#lg-tabbar-filter) blur(9px) saturate(215%) brightness(1.10);
-  backdrop-filter: url(#lg-tabbar-filter) blur(9px) saturate(215%) brightness(1.10);
-  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  -webkit-backdrop-filter: url(#lg-tabbar-filter) saturate(215%) brightness(1.16);
+  backdrop-filter: url(#lg-tabbar-filter) saturate(215%) brightness(1.16);
+  border: 1px solid rgba(255, 255, 255, 0.28);
   box-shadow:
     0 24px 52px -12px rgba(0, 0, 0, 0.72),
-    inset 0 1px 1px rgba(255, 255, 255, 0.36),
-    inset 0 -1px 1px rgba(255, 255, 255, 0.10);
+    inset 0 1px 1.5px rgba(255, 255, 255, 0.48),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.14);
 }
 
 html[data-mode="light"][data-liquid-glass="on"][data-lg-refract="svg"] .tabbar {
-  background: rgba(255, 255, 255, 0.38);
-  -webkit-backdrop-filter: url(#lg-tabbar-filter) blur(10px) saturate(220%) brightness(1.06);
-  backdrop-filter: url(#lg-tabbar-filter) blur(10px) saturate(220%) brightness(1.06);
-  border-color: rgba(255, 255, 255, 0.85);
+  background: rgba(255, 255, 255, 0.34);
+  -webkit-backdrop-filter: url(#lg-tabbar-filter) saturate(210%) brightness(1.06);
+  backdrop-filter: url(#lg-tabbar-filter) saturate(210%) brightness(1.06);
+  border-color: rgba(255, 255, 255, 0.88);
   box-shadow:
     0 20px 44px -10px rgba(18, 29, 24, 0.18),
     inset 0 1.5px 1px rgba(255, 255, 255, 0.95),
@@ -2733,6 +2734,7 @@ html[data-mode="light"][data-liquid-glass="on"][data-lg-refract="svg"] .tabbar {
 }
 
 html[data-liquid-glass="on"][data-lg-refract="glass"] .tabbar {
+  border-radius: 999px;
   background: rgba(255, 255, 255, 0.08);
   -webkit-backdrop-filter: blur(18px) saturate(215%) brightness(1.08);
   backdrop-filter: blur(18px) saturate(215%) brightness(1.08);
