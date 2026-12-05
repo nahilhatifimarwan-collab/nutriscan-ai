@@ -41,7 +41,6 @@ const LG = (() => {
 
   const prefersRM = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const prefersForcedColors = () => window.matchMedia?.('(forced-colors: active)').matches;
-  const prefersRT = () => window.matchMedia?.('(prefers-reduced-transparency: reduce)').matches;
   const isDarkMode = () => document.documentElement.dataset.mode !== 'light';
 
   function readEnabledPref() {
@@ -610,8 +609,8 @@ void main() {
       this.bgTex = null;
       this.gl = null;
       this.failed = false;
-      this.canvas.width = 0;
-      this.canvas.height = 0;
+      // Replace canvas so future WebGL re-enables get a fresh context after loseContext()
+      this.canvas = document.createElement('canvas');
     }
   }
 
@@ -914,7 +913,7 @@ void main() {
 
         const headEl = document.createElementNS(XHTML_NS, 'head');
         const styleEl = document.createElementNS(XHTML_NS, 'style');
-        styleEl.textContent = `${this.collectSameOriginCss()}\n*,*::before,*::after{animation:none!important;transition:none!important;}\nhtml,body{margin:0!important;padding:0!important;background:transparent!important;width:${docW}px!important;height:${docH}px!important;overflow:hidden!important;}\nbody{font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif!important;}\n.topbar,.aurora,.tabbar,.modal,.chat-fab,.chat-panel,.toast{display:none!important;}`;
+        styleEl.textContent = `${this.collectSameOriginCss()}\n*,*::before,*::after{animation:none!important;transition:none!important;}\nhtml,body{margin:0!important;padding:0!important;background:transparent!important;width:${docW}px!important;height:${docH}px!important;overflow:hidden!important;}\nbody{font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif!important;}\n.topbar{position:static!important;visibility:hidden!important;pointer-events:none!important;}\n.aurora,.tabbar,.modal,.chat-fab,.chat-panel,.toast{display:none!important;}`;
         headEl.appendChild(styleEl);
 
         const bodyEl = document.createElementNS(XHTML_NS, 'body');
@@ -1162,7 +1161,7 @@ void main() {
       const renderedBar = uploadedBar && renderer.renderGlassPanel(barCanvas, barCfg, barMetrics.cssW, barMetrics.cssH, dpr);
 
       if (renderedBar) {
-        document.documentElement.dataset.lgRefract = prefersRT() ? 'glass' : 'ybouane';
+        document.documentElement.dataset.lgRefract = 'ybouane';
       } else {
         document.documentElement.dataset.lgRefract = 'glass';
         return;
