@@ -5,7 +5,7 @@
 (function boot() {
   'use strict';
 
-  var BUILD = '7.9.1';
+  var BUILD = '7.9.2';
   var BUILD_KEY = 'nutriscan_build';
   var RESET_GUARD = 'nutriscan_reset_guard';
   var reloading = false;
