@@ -8,30 +8,32 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 
-test('Liquid Glass engine uses real optical SVG refraction + WebGL2 catchlights on tabbar only, with Material You low-spec toggle', async () => {
+test('Liquid Glass engine uses real @ybouane WebGL multi-pass FBO refraction + DOM capture on tabbar only, with Material You low-spec toggle', async () => {
   const src = await readFile(path.join(ROOT, 'public/assets/liquid-glass.js'), 'utf8');
   const css = await readFile(path.join(ROOT, 'public/assets/app.css'), 'utf8');
 
-  assert.ok(src.includes("getContext('webgl2'"));
   assert.ok(src.includes("getContext('webgl'"));
   assert.ok(src.includes("SELECTOR = '.tabbar'"));
-  assert.ok(src.includes('feDisplacementMap'));
-  assert.ok(src.includes('feImage'));
-  assert.ok(src.includes('lg-tabbar-filter'));
+  assert.ok(src.includes('FS_BLUR'));
+  assert.ok(src.includes('FS_GLASS'));
+  assert.ok(src.includes('bevelHeight'));
+  assert.ok(src.includes('rrSDF'));
+  assert.ok(src.includes('u_chroma'));
+  assert.ok(src.includes('u_refract'));
+  assert.ok(src.includes('SHADOW_PAD'));
+  assert.ok(src.includes('foreignObject'));
+  assert.ok(src.includes('lg-bar-canvas'));
+  assert.ok(src.includes('lg-pill-canvas'));
   assert.ok(!src.includes("'.topbar.is-scrolled'"));
   assert.ok(!src.includes('#lg-aurora-gl'));
-  assert.ok(src.includes('refract(incident, normal'));
-  assert.ok(src.includes('sdRoundBox'));
-  assert.ok(src.includes('uSceneTex'));
-  assert.ok(src.includes('uPillActive'));
   assert.ok(src.includes('nutriscan_liquid_glass'));
   assert.ok(src.includes('setEnabled'));
   assert.ok(src.includes('dispose'));
   assert.ok(src.includes('prefers-reduced-motion: reduce'));
   assert.ok(src.includes('forced-colors: active'));
 
-  assert.ok(css.includes('data-lg-refract="svg"'));
-  assert.ok(css.includes('url(#lg-tabbar-filter)'));
+  assert.ok(css.includes('data-lg-refract="ybouane"'));
+  assert.ok(css.includes('data-lg-refract="glass"'));
   assert.ok(css.includes('data-liquid-glass="off"'));
   assert.ok(css.includes('prefers-reduced-transparency: reduce'));
   assert.ok(css.includes('--surface-glass'));

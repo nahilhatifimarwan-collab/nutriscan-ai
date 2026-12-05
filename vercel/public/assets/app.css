@@ -2690,7 +2690,32 @@ body.account-locked .chat-panel {
 [dir="rtl"] .tab-indicator[data-index="3"] { transform: translateX(-300%); }
 [dir="rtl"] .tab-indicator[data-index="4"] { transform: translateX(-400%); }
 
-html[data-liquid-glass="on"][data-lg-refract="svg"] .tab-indicator,
+html[data-liquid-glass="on"][data-lg-refract="ybouane"] .tabbar {
+  overflow: visible;
+  border-radius: 999px;
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+html[data-liquid-glass="on"][data-lg-refract="ybouane"] .tab-indicator {
+  overflow: visible;
+  border-radius: 999px;
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+html[data-liquid-glass="on"][data-lg-refract="ybouane"] .tab {
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
+}
+
+html[data-mode="light"][data-liquid-glass="on"][data-lg-refract="ybouane"] .tab {
+  text-shadow: 0 1px 4px rgba(255, 255, 255, 0.65);
+}
+
 html[data-liquid-glass="on"][data-lg-refract="glass"] .tab-indicator {
   border-radius: 999px;
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.20) 0%, rgba(255, 255, 255, 0.06) 100%);
@@ -2701,36 +2726,12 @@ html[data-liquid-glass="on"][data-lg-refract="glass"] .tab-indicator {
     0 4px 16px -2px rgba(0, 0, 0, 0.34);
 }
 
-html[data-mode="light"][data-liquid-glass="on"][data-lg-refract="svg"] .tab-indicator,
 html[data-mode="light"][data-liquid-glass="on"][data-lg-refract="glass"] .tab-indicator {
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.82) 0%, rgba(255, 255, 255, 0.44) 100%);
   border-color: rgba(255, 255, 255, 0.94);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 1),
     0 4px 14px -4px rgba(18, 29, 24, 0.16);
-}
-
-html[data-liquid-glass="on"][data-lg-refract="svg"] .tabbar {
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
-  -webkit-backdrop-filter: url(#lg-tabbar-filter) saturate(215%) brightness(1.16);
-  backdrop-filter: url(#lg-tabbar-filter) saturate(215%) brightness(1.16);
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  box-shadow:
-    0 24px 52px -12px rgba(0, 0, 0, 0.72),
-    inset 0 1px 1.5px rgba(255, 255, 255, 0.48),
-    inset 0 -1px 1px rgba(255, 255, 255, 0.14);
-}
-
-html[data-mode="light"][data-liquid-glass="on"][data-lg-refract="svg"] .tabbar {
-  background: rgba(255, 255, 255, 0.34);
-  -webkit-backdrop-filter: url(#lg-tabbar-filter) saturate(210%) brightness(1.06);
-  backdrop-filter: url(#lg-tabbar-filter) saturate(210%) brightness(1.06);
-  border-color: rgba(255, 255, 255, 0.88);
-  box-shadow:
-    0 20px 44px -10px rgba(18, 29, 24, 0.18),
-    inset 0 1.5px 1px rgba(255, 255, 255, 0.95),
-    inset 0 -1px 1px rgba(18, 94, 60, 0.08);
 }
 
 html[data-liquid-glass="on"][data-lg-refract="glass"] .tabbar {
