@@ -46,9 +46,9 @@ const LG = (() => {
   function readEnabledPref() {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved === 'off' || saved === '0' || saved === 'false') return false;
+      if (saved === 'on' || saved === '1' || saved === 'true') return true;
     } catch { /* private browsing */ }
-    return true;
+    return false;
   }
 
   let enabled = readEnabledPref();
@@ -1275,9 +1275,6 @@ void main() {
               cBottom - cTop,
             );
           }
-
-          // Paint live tab icons & labels underneath indicator so the droplet optically bends them
-          paintTabButtonsIntoScene(pCtx, pillRect, pillMetrics, dpr);
 
           const pillCfg = getIndicatorConfig(pillMetrics.cssH, Scrub.active);
           if (renderer.uploadAndBlur(scenePillCanvas, pillMetrics.pxW, pillMetrics.pxH, pillCfg.blurAmount)) {
