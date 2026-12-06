@@ -1032,45 +1032,25 @@ void main() {
   function getIndicatorConfig(cssH, scrubActive = false) {
     const dark = isDarkMode();
     const radius = Math.round(cssH * 0.5);
-    return dark
-      ? {
-          blurAmount: 0.0,
-          refraction: scrubActive ? 1.24 : 0.98,
-          chromAberration: scrubActive ? 0.09 : 0.06,
-          edgeHighlight: scrubActive ? 0.54 : 0.40,
-          specular: scrubActive ? 0.30 : 0.20,
-          fresnel: 1.0,
-          distortion: 0.0,
-          cornerRadius: radius,
-          zRadius: scrubActive ? 22 : 18,
-          opacity: 1.0,
-          saturation: 0.15,
-          tintStrength: 0.16,
-          brightness: scrubActive ? 0.14 : 0.10,
-          shadowOpacity: scrubActive ? 0.42 : 0.26,
-          shadowSpread: scrubActive ? 12 : 8,
-          shadowOffsetY: scrubActive ? 3 : 1,
-          bevelMode: 0,
-        }
-      : {
-          blurAmount: 0.0,
-          refraction: scrubActive ? 1.24 : 0.98,
-          chromAberration: scrubActive ? 0.08 : 0.05,
-          edgeHighlight: scrubActive ? 0.62 : 0.48,
-          specular: scrubActive ? 0.32 : 0.22,
-          fresnel: 1.0,
-          distortion: 0.0,
-          cornerRadius: radius,
-          zRadius: scrubActive ? 22 : 18,
-          opacity: 1.0,
-          saturation: 0.08,
-          tintStrength: 0.20,
-          brightness: scrubActive ? 0.12 : 0.08,
-          shadowOpacity: scrubActive ? 0.28 : 0.18,
-          shadowSpread: scrubActive ? 12 : 8,
-          shadowOffsetY: scrubActive ? 3 : 1,
-          bevelMode: 0,
-        };
+    return {
+      blurAmount: 0.0,
+      refraction: scrubActive ? 0.90 : 0.72,
+      chromAberration: scrubActive ? 0.07 : 0.05,
+      edgeHighlight: scrubActive ? 0.30 : 0.22,
+      specular: 0.0,
+      fresnel: 1.0,
+      distortion: 0.0,
+      cornerRadius: radius,
+      zRadius: scrubActive ? 18 : 16,
+      opacity: 1.0,
+      saturation: 0.04,
+      tintStrength: 0.0,
+      brightness: dark ? (scrubActive ? 0.08 : 0.05) : 0.0,
+      shadowOpacity: scrubActive ? (dark ? 0.38 : 0.26) : (dark ? 0.25 : 0.18),
+      shadowSpread: scrubActive ? 12 : 8,
+      shadowOffsetY: scrubActive ? 3 : 1,
+      bevelMode: 0,
+    };
   }
 
   /* ── Paint Live Tab Icons & Labels Into Pill Scene For Real Refraction ─── */
@@ -1398,7 +1378,7 @@ void main() {
     },
 
     onClickCapture: (e) => {
-      if (performance.now() < Scrub.suppressClickUntil) {
+      if (e.isTrusted && performance.now() < Scrub.suppressClickUntil) {
         e.preventDefault();
         e.stopPropagation();
       }
