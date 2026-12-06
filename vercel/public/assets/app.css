@@ -2696,6 +2696,9 @@ body.account-locked .chat-panel {
 
 html[data-liquid-glass="on"][data-lg-refract="ybouane"] .tabbar {
   overflow: visible;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
   border-radius: 999px;
   background: transparent;
   border-color: transparent;
@@ -2704,16 +2707,21 @@ html[data-liquid-glass="on"][data-lg-refract="ybouane"] .tabbar {
   backdrop-filter: none;
 }
 
+html[data-liquid-glass="on"][data-lg-refract="ybouane"] .tab {
+  z-index: 1;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
+}
+
 html[data-liquid-glass="on"][data-lg-refract="ybouane"] .tab-indicator {
+  z-index: 5;
   overflow: visible;
+  pointer-events: none;
+  will-change: transform;
   border-radius: 999px;
   background: transparent;
   border-color: transparent;
   box-shadow: none;
-}
-
-html[data-liquid-glass="on"][data-lg-refract="ybouane"] .tab {
-  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
+  transition: transform 0.42s cubic-bezier(0.32, 1.25, 0.48, 1);
 }
 
 html[data-mode="light"][data-liquid-glass="on"][data-lg-refract="ybouane"] .tab {

@@ -2,7 +2,7 @@
  * Shared helpers: formatting, nutrition math and import normalization.
  */
 
-export const VERSION = '7.9.2';
+export const VERSION = '7.9.3';
 export const SAFE_PROFILE_ID = /^[A-Za-z0-9_-]{1,48}$/;
 
 export function sanitizeProfileId(value, fallback = 'default') {

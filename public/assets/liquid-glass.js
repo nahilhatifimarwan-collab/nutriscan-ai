@@ -990,37 +990,37 @@ void main() {
     const radius = Math.round(cssH * 0.5);
     return dark
       ? {
-          blurAmount: 0.24,
-          refraction: 0.90,
+          blurAmount: 0.12,
+          refraction: 1.05,
           chromAberration: 0.06,
-          edgeHighlight: 0.28,
-          specular: 0.16,
+          edgeHighlight: 0.30,
+          specular: 0.22,
           fresnel: 1.0,
           distortion: 0.0,
           cornerRadius: radius,
-          zRadius: 22,
+          zRadius: 24,
           opacity: 1.0,
           saturation: 0.10,
-          tintStrength: 0.16,
-          brightness: -0.09,
-          shadowOpacity: 0.36,
+          tintStrength: 0.14,
+          brightness: -0.08,
+          shadowOpacity: 0.38,
           shadowSpread: 14,
           shadowOffsetY: 3,
           bevelMode: 0,
         }
       : {
-          blurAmount: 0.22,
-          refraction: 0.90,
+          blurAmount: 0.10,
+          refraction: 1.05,
           chromAberration: 0.06,
-          edgeHighlight: 0.34,
-          specular: 0.18,
+          edgeHighlight: 0.36,
+          specular: 0.22,
           fresnel: 1.0,
           distortion: 0.0,
           cornerRadius: radius,
-          zRadius: 22,
+          zRadius: 24,
           opacity: 1.0,
           saturation: 0.06,
-          tintStrength: 0.18,
+          tintStrength: 0.16,
           brightness: -0.04,
           shadowOpacity: 0.22,
           shadowSpread: 12,
@@ -1029,48 +1029,132 @@ void main() {
         };
   }
 
-  function getIndicatorConfig(cssH) {
+  function getIndicatorConfig(cssH, scrubActive = false) {
     const dark = isDarkMode();
     const radius = Math.round(cssH * 0.5);
     return dark
       ? {
           blurAmount: 0.0,
-          refraction: 0.78,
-          chromAberration: 0.05,
-          edgeHighlight: 0.36,
-          specular: 0.15,
+          refraction: scrubActive ? 1.24 : 0.98,
+          chromAberration: scrubActive ? 0.09 : 0.06,
+          edgeHighlight: scrubActive ? 0.54 : 0.40,
+          specular: scrubActive ? 0.30 : 0.20,
           fresnel: 1.0,
           distortion: 0.0,
           cornerRadius: radius,
-          zRadius: 16,
+          zRadius: scrubActive ? 22 : 18,
           opacity: 1.0,
-          saturation: 0.14,
-          tintStrength: 0.18,
-          brightness: 0.11,
-          shadowOpacity: 0.26,
-          shadowSpread: 8,
-          shadowOffsetY: 1,
+          saturation: 0.15,
+          tintStrength: 0.16,
+          brightness: scrubActive ? 0.14 : 0.10,
+          shadowOpacity: scrubActive ? 0.42 : 0.26,
+          shadowSpread: scrubActive ? 12 : 8,
+          shadowOffsetY: scrubActive ? 3 : 1,
           bevelMode: 0,
         }
       : {
           blurAmount: 0.0,
-          refraction: 0.78,
-          chromAberration: 0.05,
-          edgeHighlight: 0.48,
-          specular: 0.20,
+          refraction: scrubActive ? 1.24 : 0.98,
+          chromAberration: scrubActive ? 0.08 : 0.05,
+          edgeHighlight: scrubActive ? 0.62 : 0.48,
+          specular: scrubActive ? 0.32 : 0.22,
           fresnel: 1.0,
           distortion: 0.0,
           cornerRadius: radius,
-          zRadius: 16,
+          zRadius: scrubActive ? 22 : 18,
           opacity: 1.0,
           saturation: 0.08,
-          tintStrength: 0.24,
-          brightness: 0.09,
-          shadowOpacity: 0.20,
-          shadowSpread: 9,
-          shadowOffsetY: 1,
+          tintStrength: 0.20,
+          brightness: scrubActive ? 0.12 : 0.08,
+          shadowOpacity: scrubActive ? 0.28 : 0.18,
+          shadowSpread: scrubActive ? 12 : 8,
+          shadowOffsetY: scrubActive ? 3 : 1,
           bevelMode: 0,
         };
+  }
+
+  /* ── Paint Live Tab Icons & Labels Into Pill Scene For Real Refraction ─── */
+  function drawSvgSymbolToCtx(ctx, symId, dx, dy, dw, dh, strokeColor) {
+    const sym = document.getElementById(symId);
+    if (!sym) return;
+    const vb = (sym.getAttribute('viewBox') || '0 0 24 24').trim().split(/[\s,]+/).map(Number);
+    const vw = vb[2] || 24;
+    const vh = vb[3] || 24;
+    ctx.save();
+    ctx.translate(dx, dy);
+    ctx.scale(dw / vw, dh / vh);
+    ctx.strokeStyle = strokeColor;
+    ctx.fillStyle = 'none';
+    ctx.lineWidth = 1.75;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (const child of sym.children) {
+      const tag = child.tagName?.toLowerCase();
+      if (tag === 'path') {
+        const d = child.getAttribute('d');
+        if (d && typeof Path2D !== 'undefined') ctx.stroke(new Path2D(d));
+      } else if (tag === 'circle') {
+        ctx.beginPath();
+        ctx.arc(
+          Number(child.getAttribute('cx') || 0),
+          Number(child.getAttribute('cy') || 0),
+          Number(child.getAttribute('r') || 0),
+          0,
+          Math.PI * 2,
+        );
+        ctx.stroke();
+      } else if (tag === 'rect') {
+        ctx.beginPath();
+        ctx.rect(
+          Number(child.getAttribute('x') || 0),
+          Number(child.getAttribute('y') || 0),
+          Number(child.getAttribute('width') || 0),
+          Number(child.getAttribute('height') || 0),
+        );
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  function paintTabButtonsIntoScene(pCtx, pillRect, pillMetrics, dpr) {
+    if (!mountedTabbar) return;
+    const scaleX = (pillRect.width / Math.max(1, pillMetrics.cssW)) || 1;
+    const scaleY = (pillRect.height / Math.max(1, pillMetrics.cssH)) || 1;
+    const tabs = mountedTabbar.querySelectorAll('.tab');
+    for (const tab of tabs) {
+      const tr = tab.getBoundingClientRect();
+      if (tr.right < pillRect.left - SHADOW_PAD || tr.left > pillRect.right + SHADOW_PAD) continue;
+      const ico = tab.querySelector('svg.ico');
+      const useEl = ico?.querySelector('use');
+      const label = tab.querySelector('span');
+      if (ico && useEl) {
+        const ir = ico.getBoundingClientRect();
+        const href = useEl.getAttribute('href') || useEl.getAttribute('xlink:href') || '';
+        const symId = href.startsWith('#') ? href.slice(1) : '';
+        if (symId) {
+          const ix = ((ir.left - pillRect.left) / scaleX + SHADOW_PAD) * dpr;
+          const iy = ((ir.top - pillRect.top) / scaleY + SHADOW_PAD) * dpr;
+          const iw = (ir.width / scaleX) * dpr;
+          const ih = (ir.height / scaleY) * dpr;
+          drawSvgSymbolToCtx(pCtx, symId, ix, iy, iw, ih, getComputedStyle(ico).color);
+        }
+      }
+      if (label && label.textContent) {
+        const lr = label.getBoundingClientRect();
+        const cs = getComputedStyle(label);
+        const lx = ((lr.left + lr.width * 0.5 - pillRect.left) / scaleX + SHADOW_PAD) * dpr;
+        const ly = ((lr.top + lr.height * 0.5 - pillRect.top) / scaleY + SHADOW_PAD) * dpr;
+        const fs = (parseFloat(cs.fontSize) || 11) * dpr;
+        pCtx.save();
+        pCtx.font = `${cs.fontWeight || '600'} ${fs}px system-ui, -apple-system, sans-serif`;
+        pCtx.fillStyle = cs.color;
+        pCtx.textAlign = 'center';
+        pCtx.textBaseline = 'middle';
+        pCtx.fillText(label.textContent.trim(), lx, ly);
+        pCtx.restore();
+      }
+    }
   }
 
   /* ── Dock + Sliding Indicator Orchestrator ─────────────────────────────── */
@@ -1167,7 +1251,7 @@ void main() {
         return;
       }
 
-      // 2. Render Nested Sliding Indicator Lens (#tabIndicator) sampling barCanvas!
+      // 2. Render Nested Sliding Indicator Lens (#tabIndicator) sampling barCanvas + live tab icons!
       if (pillEl && pillCanvas) {
         const pillMetrics = syncCanvasLayout(pillCanvas, pillEl, dpr);
         if (pillMetrics) {
@@ -1212,7 +1296,10 @@ void main() {
             );
           }
 
-          const pillCfg = getIndicatorConfig(pillMetrics.cssH);
+          // Paint live tab icons & labels underneath indicator so the droplet optically bends them
+          paintTabButtonsIntoScene(pCtx, pillRect, pillMetrics, dpr);
+
+          const pillCfg = getIndicatorConfig(pillMetrics.cssH, Scrub.active);
           if (renderer.uploadAndBlur(scenePillCanvas, pillMetrics.pxW, pillMetrics.pxH, pillCfg.blurAmount)) {
             renderer.renderGlassPanel(pillCanvas, pillCfg, pillMetrics.cssW, pillMetrics.cssH, dpr);
           }
@@ -1220,10 +1307,122 @@ void main() {
       }
     }
 
-    if (performance.now() < pillAnimatingUntil) {
+    if (Scrub.active || performance.now() < pillAnimatingUntil) {
       rafId = requestAnimationFrame(renderFrame);
     }
   }
+
+  /* ── Interactive Hold-and-Slide Scrub ("mantener y mover") ─────────────── */
+  const Scrub = {
+    holding: false,
+    active: false,
+    pointerId: -1,
+    startX: 0,
+    lastX: 0,
+    clampedX: 0,
+    holdTimer: 0,
+    suppressClickUntil: 0,
+
+    updatePosition(clientX) {
+      if (!mountedTabbar || !pillEl) return;
+      const barRect = mountedTabbar.getBoundingClientRect();
+      const isRtl = getComputedStyle(mountedTabbar).direction === 'rtl';
+      const slotW = Math.max(20, pillEl.offsetWidth || (barRect.width - 12) / 5);
+      const innerW = Math.max(slotW * 5, mountedTabbar.offsetWidth - 12);
+      const maxX = Math.max(0, innerW - slotW);
+      const rawX = isRtl
+        ? (barRect.right - 6 - clientX - slotW * 0.5)
+        : (clientX - barRect.left - 6 - slotW * 0.5);
+      this.clampedX = Math.max(0, Math.min(maxX, rawX));
+      const vel = Math.min(0.10, Math.abs(clientX - this.lastX) * 0.012);
+      this.lastX = clientX;
+      const tx = isRtl ? -this.clampedX : this.clampedX;
+      pillEl.style.transition = 'none';
+      pillEl.style.transform = `translate3d(${tx.toFixed(1)}px, 0, 0) scale(${(1.10 + vel).toFixed(3)}, ${(1.07 - vel * 0.35).toFixed(3)})`;
+
+      const hoverIdx = Math.max(0, Math.min(4, Math.round(this.clampedX / slotW)));
+      const tabs = mountedTabbar.querySelectorAll('.tab');
+      tabs.forEach((btn, idx) => btn.classList.toggle('active', idx === hoverIdx));
+      onGlobalDirty();
+    },
+
+    enter(clientX) {
+      if (this.active || !mountedTabbar || !pillEl) return;
+      this.active = true;
+      try { mountedTabbar.setPointerCapture(this.pointerId); } catch { /* ignore */ }
+      this.updatePosition(clientX);
+    },
+
+    onPointerDown: (e) => {
+      if (!enabled || !mountedTabbar || !pillEl || e.button > 0) return;
+      Scrub.holding = true;
+      Scrub.active = false;
+      Scrub.pointerId = e.pointerId;
+      Scrub.startX = e.clientX;
+      Scrub.lastX = e.clientX;
+      clearTimeout(Scrub.holdTimer);
+      Scrub.holdTimer = setTimeout(() => {
+        if (Scrub.holding && !Scrub.active) Scrub.enter(Scrub.lastX);
+      }, 115);
+    },
+
+    onPointerMove: (e) => {
+      if (!Scrub.holding || e.pointerId !== Scrub.pointerId) return;
+      if (!Scrub.active && Math.abs(e.clientX - Scrub.startX) > 5) {
+        Scrub.enter(e.clientX);
+      } else if (Scrub.active) {
+        Scrub.updatePosition(e.clientX);
+      }
+    },
+
+    onPointerUp: (e) => {
+      if (!Scrub.holding || e.pointerId !== Scrub.pointerId) return;
+      clearTimeout(Scrub.holdTimer);
+      Scrub.holding = false;
+      if (Scrub.active && mountedTabbar && pillEl) {
+        Scrub.active = false;
+        Scrub.suppressClickUntil = performance.now() + 100;
+        try { mountedTabbar.releasePointerCapture(e.pointerId); } catch { /* ignore */ }
+        const slotW = Math.max(20, pillEl.offsetWidth || 60);
+        const targetIdx = Math.max(0, Math.min(4, Math.round(Scrub.clampedX / slotW)));
+        pillEl.style.removeProperty('transition');
+        pillEl.style.removeProperty('transform');
+        const tabs = mountedTabbar.querySelectorAll('.tab');
+        const currentIdx = Number.parseInt(pillEl.dataset.index || '0', 10) || 0;
+        tabs.forEach((btn, idx) => btn.classList.toggle('active', idx === currentIdx));
+        if (tabs[targetIdx] && targetIdx !== currentIdx) {
+          tabs[targetIdx].click();
+        }
+        startPillTransition(420);
+      }
+    },
+
+    onClickCapture: (e) => {
+      if (performance.now() < Scrub.suppressClickUntil) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    },
+
+    attach(el) {
+      el.addEventListener('pointerdown', this.onPointerDown);
+      el.addEventListener('pointermove', this.onPointerMove);
+      el.addEventListener('pointerup', this.onPointerUp);
+      el.addEventListener('pointercancel', this.onPointerUp);
+      el.addEventListener('click', this.onClickCapture, true);
+    },
+
+    detach(el) {
+      clearTimeout(this.holdTimer);
+      this.holding = false;
+      this.active = false;
+      el.removeEventListener('pointerdown', this.onPointerDown);
+      el.removeEventListener('pointermove', this.onPointerMove);
+      el.removeEventListener('pointerup', this.onPointerUp);
+      el.removeEventListener('pointercancel', this.onPointerUp);
+      el.removeEventListener('click', this.onClickCapture, true);
+    },
+  };
 
   /* ── Mount / Unmount / Observers / Toggle Lifecycle ───────────────────── */
   const ro = typeof ResizeObserver !== 'undefined'
@@ -1261,6 +1460,7 @@ void main() {
       pillEl.insertBefore(pillCanvas, pillEl.firstChild);
     }
 
+    Scrub.attach(el);
     ro?.observe(el);
     const mainEl = document.getElementById('main');
     if (mainEl) ro?.observe(mainEl);
@@ -1288,9 +1488,12 @@ void main() {
     }
     if (pillEl) {
       pillEl.style.removeProperty('overflow');
+      pillEl.style.removeProperty('transition');
+      pillEl.style.removeProperty('transform');
       pillEl = null;
     }
     if (mountedTabbar) {
+      Scrub.detach(mountedTabbar);
       mountedTabbar.style.removeProperty('overflow');
       mountedTabbar = null;
     }
