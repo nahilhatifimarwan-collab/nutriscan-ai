@@ -647,7 +647,7 @@ export function setupSettings(ctx) {
 
   function updateVersionLabel() {
     const label = $('#appVersion');
-    if (label) label.textContent = `v${window.NutriScanBoot?.build || '7.9.7'}`;
+    if (label) label.textContent = `v${window.NutriScanBoot?.build || '8.0.0'}`;
   }
 
   $('#forceUpdateBtn')?.addEventListener('click', async () => {

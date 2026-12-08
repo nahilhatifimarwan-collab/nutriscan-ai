@@ -2452,7 +2452,7 @@ window.applyAdvancedMode = applyAdvancedMode;
 window.setAdvancedMode = setAdvancedMode;
 
 function applyLiquidGlassMode() {
-  const show = state.liquidGlassMode === true;
+  const show = state.liquidGlassMode !== false;
   document.documentElement.dataset.liquidGlass = show ? 'on' : 'off';
   if (window.NutriScanGlass && window.NutriScanGlass.isEnabled?.() !== show) {
     window.NutriScanGlass.setEnabled?.(show);

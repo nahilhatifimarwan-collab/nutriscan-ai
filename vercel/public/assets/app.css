@@ -2728,6 +2728,30 @@ html[data-mode="light"][data-liquid-glass="on"][data-lg-refract="ybouane"] .tab 
   text-shadow: 0 1px 4px rgba(255, 255, 255, 0.65);
 }
 
+html[data-liquid-glass="on"][data-lg-refract="ybouane"] .topbar.is-scrolled,
+html[data-liquid-glass="on"][data-lg-refract="ybouane"] .hero.glass,
+html[data-liquid-glass="on"][data-lg-refract="ybouane"] .view.active .card.glass,
+html[data-liquid-glass="on"][data-lg-refract="ybouane"] .view.active .scan-card.glass,
+html[data-liquid-glass="on"][data-lg-refract="ybouane"] .view.active .scan-cta.glass,
+html[data-liquid-glass="on"][data-lg-refract="ybouane"] .chat-fab {
+  overflow: visible;
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+html[data-liquid-glass="on"][data-lg-refract="ybouane"] .topbar.is-scrolled > :not(.lg-el-canvas),
+html[data-liquid-glass="on"][data-lg-refract="ybouane"] .hero.glass > :not(.lg-el-canvas),
+html[data-liquid-glass="on"][data-lg-refract="ybouane"] .view.active .card.glass > :not(.lg-el-canvas),
+html[data-liquid-glass="on"][data-lg-refract="ybouane"] .view.active .scan-card.glass > :not(.lg-el-canvas),
+html[data-liquid-glass="on"][data-lg-refract="ybouane"] .view.active .scan-cta.glass > :not(.lg-el-canvas),
+html[data-liquid-glass="on"][data-lg-refract="ybouane"] .chat-fab > :not(.lg-el-canvas) {
+  position: relative;
+  z-index: 2;
+}
+
 html[data-liquid-glass="on"][data-lg-refract="glass"] .tab-indicator {
   border-radius: 999px;
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.20) 0%, rgba(255, 255, 255, 0.06) 100%);

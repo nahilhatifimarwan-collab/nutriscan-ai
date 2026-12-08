@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 
-test('Liquid Glass engine uses real @ybouane WebGL multi-pass FBO refraction + DOM capture on tabbar only, with Material You low-spec toggle', async () => {
+test('Liquid Glass engine uses real @ybouane WebGL multi-pass FBO refraction + DOM capture across tabbar, topbar, cards and buttons, with Material You low-spec toggle', async () => {
   const src = await readFile(path.join(ROOT, 'public/assets/liquid-glass.js'), 'utf8');
   const css = await readFile(path.join(ROOT, 'public/assets/app.css'), 'utf8');
 
@@ -24,8 +24,7 @@ test('Liquid Glass engine uses real @ybouane WebGL multi-pass FBO refraction + D
   assert.ok(src.includes('foreignObject'));
   assert.ok(src.includes('lg-bar-canvas'));
   assert.ok(src.includes('lg-pill-canvas'));
-  assert.ok(!src.includes("'.topbar.is-scrolled'"));
-  assert.ok(!src.includes('#lg-aurora-gl'));
+  assert.ok(src.includes('lg-el-canvas'));
   assert.ok(src.includes('nutriscan_liquid_glass'));
   assert.ok(src.includes('setEnabled'));
   assert.ok(src.includes('dispose'));

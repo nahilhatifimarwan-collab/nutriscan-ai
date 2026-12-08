@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="nutriscan-build" content="7.9.7">
+  <meta name="nutriscan-build" content="8.0.0">
   <meta name="page-type" content="software">
   <meta name="site-kind" content="software">
   <title>NutriScan AI — Diario visual de comidas</title>
@@ -16,18 +16,18 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="NutriScan">
-  <link rel="manifest" href="./manifest.webmanifest?v=7.9.7">
-  <link rel="apple-touch-icon" href="./icons/icon-180.png?v=7.9.7">
-  <link rel="icon" href="./icons/icon-192.png?v=7.9.7" sizes="192x192" type="image/png">
+  <link rel="manifest" href="./manifest.webmanifest?v=8.0.0">
+  <link rel="apple-touch-icon" href="./icons/icon-180.png?v=8.0.0">
+  <link rel="icon" href="./icons/icon-192.png?v=8.0.0" sizes="192x192" type="image/png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=DM+Mono:wght@400;500&family=Figtree:wght@400;500;600;700&family=Noto+Sans+Arabic:wght@400;500;600;700&display=swap">
-  <script src="./assets/boot.js?v=7.9.7"></script>
-  <link rel="stylesheet" href="./assets/app.css?v=7.9.7">
-  <script type="module" src="./assets/app.js?v=7.9.7"></script>
-  <script type="module" src="./assets/apple-fluid.js?v=7.9.7"></script>
-  <script type="module" src="./assets/liquid-glass.js?v=7.9.7"></script>
-  <script type="module" src="./assets/onboarding.js?v=7.9.7"></script>
+  <script src="./assets/boot.js?v=8.0.0"></script>
+  <link rel="stylesheet" href="./assets/app.css?v=8.0.0">
+  <script type="module" src="./assets/app.js?v=8.0.0"></script>
+  <script type="module" src="./assets/apple-fluid.js?v=8.0.0"></script>
+  <script type="module" src="./assets/liquid-glass.js?v=8.0.0"></script>
+  <script type="module" src="./assets/onboarding.js?v=8.0.0"></script>
 </head>
 <body data-mode="dark" data-theme="emerald">
   <div class="aurora" aria-hidden="true">
@@ -187,7 +187,6 @@
                 <button class="chip" type="button" data-mood="bad" data-i18n="mood_bad">Mal</button>
               </div>
             </div>
-            <p class="fineprint" id="fastingStatus"></p>
           </div>
         </aside>
       </section>
@@ -417,7 +416,6 @@
               <button class="chip" type="button" data-coach-action="recipe" data-i18n="coach_action_recipe">Sugerir receta</button>
               <button class="chip" type="button" data-coach-action="history" data-i18n="coach_action_history">Historial</button>
               <button class="chip" type="button" data-coach-action="shopping" data-i18n="coach_action_shopping">Lista compra</button>
-              <button class="chip advanced-only" type="button" data-coach-action="restaurant" hidden data-i18n="coach_action_restaurant">Modo restaurante</button>
             </div>
             <ul class="coach-insights" id="coachInsights"></ul>
           </section>
@@ -616,12 +614,7 @@
               </div>
               <div class="settings-actions">
                 <button class="btn btn-secondary btn-sm" id="theme-toggle" type="button" aria-pressed="false" data-i18n="to_light_mode">Cambiar a Modo Claro</button>
-                <div class="extra-chips" id="appModeChips">
-                  <button class="chip" type="button" data-appmode="essential" data-i18n="mode_essential">Esencial</button>
-                  <button class="chip" type="button" data-appmode="advanced" data-i18n="mode_advanced">Avanzado</button>
-                </div>
               </div>
-              <p class="fineprint" data-i18n="mode_advanced_note">Avanzado añade modo restaurante y exportación CSV.</p>
             </div>
             <div class="settings-block">
               <div class="settings-subhead">
@@ -690,9 +683,6 @@
                 <button class="btn btn-secondary btn-sm" id="exportBtn" type="button">
                   <svg class="ico"><use href="#i-download"></use></svg> <span data-i18n="export_backup_btn">Exportar copia</span>
                 </button>
-                <button class="btn btn-secondary btn-sm advanced-only" id="exportCsvBtn" type="button" hidden>
-                  <svg class="ico"><use href="#i-file"></use></svg> <span data-i18n="export_csv_btn">Exportar CSV</span>
-                </button>
                 <button class="btn btn-secondary btn-sm" id="importMergeBtn" type="button">
                   <svg class="ico"><use href="#i-upload"></use></svg> <span data-i18n="import_merge_btn">Importar y fusionar</span>
                 </button>
@@ -705,19 +695,6 @@
               </div>
               <input type="file" id="importInput" accept="application/json,.json" hidden>
               <p class="fineprint" data-i18n="export_photos_note">La exportación incluye las fotos locales en tu propio archivo.</p>
-            </div>
-
-            <hr class="settings-divider">
-
-            <div class="settings-block">
-              <div class="settings-subhead">
-                <h3 data-i18n="privacy_accuracy_title">Privacidad y precisión</h3>
-              </div>
-              <ul class="info-list">
-                <li data-i18n="privacy_photos_li">Fotos: se procesan temporalmente mediante el motor de análisis de NutriScan AI y no se almacenan en el servidor. Tu copia local se guarda en este navegador.</li>
-                <li data-i18n="privacy_est_li">Estimaciones: la identificación de ingredientes, pesos y referencias nutricionales procede del motor propio de NutriScan AI y se escala de forma aproximada.</li>
-                <li data-i18n="privacy_health_li">Salud: esta app es orientativa, no diagnostica ni trata enfermedades y no sustituye a un dietista-nutricionista.</li>
-              </ul>
             </div>
           </section>
         </div>
@@ -804,55 +781,6 @@
           <section class="glass card settings-group">
             <div class="settings-block">
               <div class="settings-subhead">
-                <h3 data-i18n="fasting_title">Ayuno intermitente</h3>
-                <span class="muted small" data-i18n="window_tag">Ventana</span>
-              </div>
-              <form id="fastingForm" class="goals-grid">
-                <div style="grid-column:1/-1">
-                  <label class="field-label"><input type="checkbox" id="fastingEnabled"> <span data-i18n="enable_fasting_label">Activar ayuno</span></label>
-                </div>
-                <div>
-                  <label class="field-label" for="fastingStart" data-i18n="fasting_start_label">Inicio ventana (hora)</label>
-                  <input class="field" id="fastingStart" type="number" min="0" max="23" step="1" value="12">
-                </div>
-                <div>
-                  <label class="field-label" for="fastingEnd" data-i18n="fasting_end_label">Fin ventana (hora)</label>
-                  <input class="field" id="fastingEnd" type="number" min="0" max="23" step="1" value="20">
-                </div>
-                <button class="btn btn-primary btn-sm goals-save" type="submit" data-i18n="save_fasting_btn">Guardar ayuno</button>
-              </form>
-            </div>
-
-            <hr class="settings-divider">
-
-            <div class="settings-block">
-              <div class="settings-subhead">
-                <h3 data-i18n="reminders_title">Recordatorios</h3>
-                <span class="muted small" data-i18n="notifications_tag">Notificaciones</span>
-              </div>
-              <label class="field-label"><input type="checkbox" id="notifEnabled"> <span data-i18n="enable_reminders_label">Activar recordatorios</span></label>
-              <div class="goals-grid" style="margin-top:8px">
-                <div>
-                  <label class="field-label" for="notifBreakfast" data-i18n="breakfast_hour_label">Desayuno (hora)</label>
-                  <input class="field" id="notifBreakfast" type="number" min="0" max="23" step="1" value="8">
-                </div>
-                <div>
-                  <label class="field-label" for="notifLunch" data-i18n="lunch_hour_label">Comida (hora)</label>
-                  <input class="field" id="notifLunch" type="number" min="0" max="23" step="1" value="13">
-                </div>
-                <div>
-                  <label class="field-label" for="notifDinner" data-i18n="dinner_hour_label">Cena (hora)</label>
-                  <input class="field" id="notifDinner" type="number" min="0" max="23" step="1" value="20">
-                </div>
-              </div>
-              <button class="btn btn-primary btn-sm" id="saveNotifBtn" type="button" style="margin-top:8px" data-i18n="save_reminders_btn">Guardar recordatorios</button>
-              <p class="fineprint" id="notifStatus"></p>
-            </div>
-
-            <hr class="settings-divider">
-
-            <div class="settings-block">
-              <div class="settings-subhead">
                 <h3 data-i18n="badges_title">Logros y racha</h3>
                 <span class="muted small" id="badgeCount">0</span>
               </div>
@@ -862,7 +790,7 @@
         </div>
 
         <footer class="app-footer">
-          <p><span class="brand-inline">NutriScan<span class="brand-ai">AI</span></span> · <span data-i18n="footer_meta">v7.9.7 · Código abierto MIT</span></p>
+          <p><span class="brand-inline">NutriScan<span class="brand-ai">AI</span></span> · <span data-i18n="footer_meta">v8.0.0 · Código abierto MIT</span></p>
           <p class="fineprint" data-i18n="footer_note">Funciona en tu navegador sin cuentas ni suscripciones.</p>
         </footer>
       </section>
@@ -924,15 +852,6 @@
       <div class="modal-grab" aria-hidden="true"></div>
       <button class="icon-btn modal-close" type="button" data-close-recipe data-i18n-aria="close_btn" aria-label="Cerrar"><svg class="ico"><use href="#i-close"></use></svg></button>
       <div id="recipeModalContent"></div>
-    </div>
-  </div>
-
-  <div class="modal" id="restaurantModal" hidden>
-    <div class="modal-backdrop" data-close-restaurant></div>
-    <div class="modal-sheet glass" role="dialog" aria-modal="true" aria-labelledby="restaurantTitle">
-      <div class="modal-grab" aria-hidden="true"></div>
-      <button class="icon-btn modal-close" type="button" data-close-restaurant data-i18n-aria="close_btn" aria-label="Cerrar"><svg class="ico"><use href="#i-close"></use></svg></button>
-      <div id="restaurantContent"></div>
     </div>
   </div>
 
