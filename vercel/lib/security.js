@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import {
   normalizeAnalysis,
   normalizeCoachPlan,
@@ -13,6 +14,56 @@ const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const ALLOWED_IMAGE_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const buckets = new Map();
 const MAX_BUCKETS = 5000;
+let ephemeralGuardSecret = '';
+
+function getGuardSecret() {
+  const env = String(
+    process.env.API_GUARD_SECRET
+    || process.env.GEMINI_API_KEY
+    || process.env.GROQ_API_KEY
+    || '',
+  ).trim();
+  if (env.length >= 12) return env;
+  if (!ephemeralGuardSecret) ephemeralGuardSecret = crypto.randomBytes(32).toString('hex');
+  return ephemeralGuardSecret;
+}
+
+function uaHash(req) {
+  const ua = String(req?.headers?.['user-agent'] || '').slice(0, 200);
+  return crypto.createHash('sha256').update(ua).digest('base64url').slice(0, 16);
+}
+
+export function issueClientToken(req, ttlMs = 30 * 60 * 1000) {
+  const payload = Buffer.from(JSON.stringify({
+    exp: Date.now() + ttlMs,
+    ua: uaHash(req),
+    n: crypto.randomBytes(8).toString('base64url'),
+  })).toString('base64url');
+  const sig = crypto.createHmac('sha256', getGuardSecret()).update(payload).digest('base64url');
+  return `${payload}.${sig}`;
+}
+
+export function verifyClientToken(req, tokenOverride = '') {
+  const raw = String(tokenOverride || req?.headers?.['x-nutriscan-token'] || '').trim();
+  if (!raw) return false;
+  const parts = raw.split('.');
+  if (parts.length !== 2) return false;
+  const [payload, sig] = parts;
+  if (!payload || !sig) return false;
+  const expected = crypto.createHmac('sha256', getGuardSecret()).update(payload).digest('base64url');
+  const a = Buffer.from(sig);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return false;
+  try {
+    const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    if (!parsed || typeof parsed !== 'object') return false;
+    if (!parsed.exp || Date.now() > Number(parsed.exp)) return false;
+    if (parsed.ua && parsed.ua !== uaHash(req)) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export function isProdEnv() {
   return process.env.VERCEL_ENV === 'production' || process.env.NODE_ENV === 'production';
@@ -213,7 +264,7 @@ export async function guardEndpoint(req, res, {
   }
 
   const secFetchSite = String(req?.headers?.['sec-fetch-site'] || '').trim().toLowerCase();
-  if (secFetchSite === 'cross-site') {
+  if (secFetchSite === 'cross-site' || secFetchSite === 'same-site') {
     res.status(403).json({ error: { code: 'forbidden_origin', message: 'Origen de la petición no permitido.' } });
     return null;
   }
@@ -262,6 +313,11 @@ export async function guardEndpoint(req, res, {
         message: 'Has alcanzado el límite diario de solicitudes.',
       },
     });
+    return null;
+  }
+
+  if (method === 'POST' && isProdEnv() && !verifyClientToken(req)) {
+    res.status(403).json({ error: { code: 'invalid_client_token', message: 'Sesión de seguridad caducada. Recarga la página.' } });
     return null;
   }
 

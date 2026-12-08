@@ -245,7 +245,33 @@ function buildComposedSignal(timeoutMs, externalSignal) {
   };
 }
 
-async function postJson(path, body, timeoutMs = 60_000, { signal = null, dedupKey = '' } = {}) {
+let clientSecurityToken = '';
+let clientTokenPromise = null;
+
+async function ensureClientToken(force = false) {
+  if (clientSecurityToken && !force) return clientSecurityToken;
+  if (clientTokenPromise && !force) return clientTokenPromise;
+  clientTokenPromise = (async () => {
+    try {
+      const res = await fetch('/api/health?token=1', {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+        credentials: 'same-origin',
+      });
+      if (res.ok) {
+        const data = await res.json().catch(() => null);
+        if (data?.token && typeof data.token === 'string') {
+          clientSecurityToken = data.token;
+        }
+      }
+    } catch { /* ignore */ }
+    clientTokenPromise = null;
+    return clientSecurityToken;
+  })();
+  return clientTokenPromise;
+}
+
+async function postJson(path, body, timeoutMs = 60_000, { signal = null, dedupKey = '', _retriedToken = false } = {}) {
   const activeLang = state.language || getSavedLang();
   const now = Date.now();
   if (now < apiCircuit.blockedUntil) {
@@ -268,12 +294,16 @@ async function postJson(path, body, timeoutMs = 60_000, { signal = null, dedupKe
   }
 
   const runPromise = (async () => {
+    const token = await ensureClientToken();
     const composed = buildComposedSignal(timeoutMs, signal);
     let response;
     try {
+      const headers = { 'Content-Type': 'application/json', Accept: 'application/json' };
+      if (token) headers['X-NutriScan-Token'] = token;
       response = await fetch(path, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        headers,
+        credentials: 'same-origin',
         body: JSON.stringify(body),
         signal: composed.signal,
       });
@@ -301,6 +331,11 @@ async function postJson(path, body, timeoutMs = 60_000, { signal = null, dedupKe
     let payload = null;
     try { payload = await response.json(); } catch { payload = null; }
     if (!response.ok) {
+      if (response.status === 403 && payload?.error?.code === 'invalid_client_token' && !_retriedToken) {
+        clientSecurityToken = '';
+        await ensureClientToken(true);
+        return postJson(path, body, timeoutMs, { signal, dedupKey, _retriedToken: true });
+      }
       const retrySec = Number(response.headers.get('Retry-After')) || null;
       if (response.status === 429) {
         apiCircuit.blockedUntil = Date.now() + Math.min(120, Math.max(5, retrySec || 30)) * 1000;

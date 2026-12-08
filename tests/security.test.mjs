@@ -392,3 +392,33 @@ test('Backend APIs block Sec-Fetch-Site cross-site, strip zero-width prompt inje
     else process.env.GEMINI_BASE_URL = prevBase;
   }
 });
+
+
+test('Security hardening: ephemeral client token, same-site block, and sensitive error redaction', async () => {
+  const { issueClientToken, verifyClientToken } = await import('../vercel/lib/security.js');
+  const { redactSensitiveText } = await import('../vercel/lib/ai-prompts.js');
+
+  const req = { headers: { 'user-agent': 'NutriScanTestUA/1.0' } };
+  const token = issueClientToken(req);
+  assert.equal(verifyClientToken(req, token), true);
+  assert.equal(verifyClientToken({ headers: { 'user-agent': 'OtherBot/2.0' } }, token), false);
+  assert.equal(verifyClientToken(req, `${token}x`), false);
+
+  const sameSiteRes = createMockRes();
+  await guardEndpoint({
+    method: 'POST',
+    headers: {
+      origin: 'https://vercel-omega-gray-64.vercel.app',
+      host: 'vercel-omega-gray-64.vercel.app',
+      'sec-fetch-site': 'same-site',
+      'content-type': 'application/json',
+    },
+    body: {},
+  }, sameSiteRes, { rateScope: 'test_samesite' });
+  assert.equal(sameSiteRes.statusCode, 403);
+
+  assert.equal(redactSensitiveText('Error with AIzaSySecretKey1234567890', 'Safe fallback'), 'Safe fallback');
+  assert.equal(redactSensitiveText('Error calling https://api.groq.com/v1', 'Safe fallback'), 'Safe fallback');
+  assert.equal(redactSensitiveText('Gemini failed at line 42', 'Safe fallback'), 'Safe fallback');
+  assert.equal(redactSensitiveText('Mensaje limpio para el usuario.', 'Safe fallback'), 'Mensaje limpio para el usuario.');
+});

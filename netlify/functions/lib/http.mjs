@@ -122,7 +122,7 @@ export function getClientIp(req) {
 
 export function assertSameOrigin(req, { requireOrigin = req?.method !== 'GET' } = {}) {
   const secFetchSite = String(req?.headers?.get?.('sec-fetch-site') || '').trim().toLowerCase();
-  if (secFetchSite === 'cross-site') {
+  if (secFetchSite === 'cross-site' || secFetchSite === 'same-site') {
     throw new ApiError(403, 'bad_origin', 'Origen de la petición no permitido.');
   }
 

@@ -647,7 +647,7 @@ export function setupSettings(ctx) {
 
   function updateVersionLabel() {
     const label = $('#appVersion');
-    if (label) label.textContent = `v${window.NutriScanBoot?.build || '7.9.6'}`;
+    if (label) label.textContent = `v${window.NutriScanBoot?.build || '7.9.7'}`;
   }
 
   $('#forceUpdateBtn')?.addEventListener('click', async () => {
@@ -675,113 +675,6 @@ export function setupSettings(ctx) {
     }
   });
 
-  let oauthProviders = { google: false, apple: false, facebook: false };
-
-  function renderLinkedAccounts() {
-    const L = lang();
-    const linked = state.linkedAccounts && typeof state.linkedAccounts === 'object' ? state.linkedAccounts : {};
-    const map = [
-      { id: 'google', statusId: '#linkedStatusGoogle', btnId: '#linkGoogleBtn' },
-      { id: 'apple', statusId: '#linkedStatusApple', btnId: '#linkAppleBtn' },
-      { id: 'facebook', statusId: '#linkedStatusFacebook', btnId: '#linkFacebookBtn' },
-    ];
-    for (const item of map) {
-      const statusEl = $(item.statusId);
-      const btnEl = $(item.btnId);
-      const acc = linked[item.id];
-      if (acc && (acc.email || acc.name || acc.sub)) {
-        if (statusEl) statusEl.textContent = acc.email || acc.name || acc.sub;
-        if (btnEl) {
-          btnEl.textContent = t('unlink_btn', L);
-          btnEl.dataset.linked = '1';
-        }
-      } else {
-        if (statusEl) statusEl.textContent = t('not_linked_status', L);
-        if (btnEl) {
-          btnEl.textContent = t('link_btn', L);
-          btnEl.dataset.linked = '0';
-        }
-      }
-    }
-    const hint = $('#linkedAccountsHint');
-    if (hint) {
-      const anyConfigured = oauthProviders.google || oauthProviders.apple || oauthProviders.facebook;
-      hint.hidden = anyConfigured;
-    }
-  }
-
-  async function syncLinkedAccounts() {
-    const L = lang();
-    const activeId = state.activeProfileId || 'default';
-    const hash = window.location.hash || '';
-    const qIndex = hash.indexOf('?');
-    let hashParams = null;
-    if (qIndex !== -1) {
-      hashParams = new URLSearchParams(hash.slice(qIndex + 1));
-    }
-
-    try {
-      const res = await fetch('./api/auth?action=session', { credentials: 'same-origin' });
-      if (res.ok) {
-        const data = await res.json();
-        if (data?.providers) oauthProviders = data.providers;
-        if (data?.linked && typeof data.linked === 'object') {
-          state.linkedAccounts = { ...(state.linkedAccounts || {}), ...data.linked };
-          try { await setMeta(`profile:${activeId}:linkedAccounts`, state.linkedAccounts); } catch { /* ignore */ }
-        }
-      }
-    } catch { /* offline */ }
-
-    if (hashParams) {
-      const linkedProvider = hashParams.get('linked');
-      const authErr = hashParams.get('auth_error');
-      const errProvider = hashParams.get('provider') || '';
-      if (linkedProvider) {
-        toast(t('oauth_linked_toast', L).replace('{provider}', linkedProvider));
-      } else if (authErr) {
-        const msg = authErr === 'not_configured'
-          ? t('oauth_not_configured_hint', L)
-          : t('oauth_error_toast', L).replace('{provider}', errProvider || 'OAuth');
-        toast(msg, 'error');
-      }
-      if (linkedProvider || authErr) {
-        history.replaceState(null, '', '#settings');
-      }
-    }
-    renderLinkedAccounts();
-  }
-
-  $('#linkedAccountsBlock')?.addEventListener('click', async (event) => {
-    const btn = event.target.closest('[data-oauth-btn]');
-    if (!btn) return;
-    const provider = btn.dataset.oauthBtn;
-    const L = lang();
-    if (btn.dataset.linked === '1') {
-      try {
-        await fetch('./api/auth?action=unlink', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'same-origin',
-          body: JSON.stringify({ provider }),
-        });
-      } catch { /* ignore */ }
-      if (state.linkedAccounts && typeof state.linkedAccounts === 'object') {
-        delete state.linkedAccounts[provider];
-        const activeId = state.activeProfileId || 'default';
-        try { await setMeta(`profile:${activeId}:linkedAccounts`, state.linkedAccounts); } catch { /* ignore */ }
-      }
-      renderLinkedAccounts();
-      toast(t('oauth_unlinked_toast', L).replace('{provider}', provider));
-      return;
-    }
-
-    if (!oauthProviders[provider]) {
-      toast(t('oauth_not_configured_hint', L), 'error');
-      return;
-    }
-    window.location.href = `./api/auth?action=login&provider=${encodeURIComponent(provider)}`;
-  });
-
   function onShow() {
     fillProfile();
     fillLanguage();
@@ -792,7 +685,6 @@ export function setupSettings(ctx) {
     refreshStorage();
     updateInstallUI();
     updateVersionLabel();
-    syncLinkedAccounts();
     if (typeof window.applyAdvancedMode === 'function') window.applyAdvancedMode();
     if (typeof window.applyLiquidGlassMode === 'function') window.applyLiquidGlassMode();
     if (typeof window.syncSecurityButtons === 'function') window.syncSecurityButtons();

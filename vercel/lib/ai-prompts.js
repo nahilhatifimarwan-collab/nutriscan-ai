@@ -206,13 +206,21 @@ export async function lookupBarcodeWithAi({ barcode, knownName = '', knownBrand 
   };
 }
 
+export function redactSensitiveText(raw, fallback) {
+  const text = String(raw || '').trim();
+  if (!text) return fallback;
+  const sensitivePattern = /(AIza[0-9A-Za-z_-]{10,}|gsk_[0-9A-Za-z_-]{10,}|sk-[0-9A-Za-z_-]{10,}|Bearer\s+[A-Za-z0-9._-]+|https?:\/\/|generativelanguage|api\.groq|gemini|groq|openai|qwen|llama|usda|openfoodfacts|\sat\s+\S+:\d+)/i;
+  if (sensitivePattern.test(text)) return fallback;
+  return text.slice(0, 220);
+}
+
 export function sendAiError(res, err, fallbackCode, fallbackMessage) {
   const status = Number(err?.status);
   if (status >= 400 && status < 600) {
     return res.status(status).json({
       error: {
         code: String(err.code || fallbackCode || 'request_failed'),
-        message: String(err.message || fallbackMessage),
+        message: redactSensitiveText(err.message, fallbackMessage),
       },
     });
   }
