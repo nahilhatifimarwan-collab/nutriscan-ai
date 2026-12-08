@@ -913,7 +913,7 @@ void main() {
 
         const headEl = document.createElementNS(XHTML_NS, 'head');
         const styleEl = document.createElementNS(XHTML_NS, 'style');
-        styleEl.textContent = `${this.collectSameOriginCss()}\n*,*::before,*::after{animation:none!important;transition:none!important;}\nhtml,body{margin:0!important;padding:0!important;background:transparent!important;width:${docW}px!important;height:${docH}px!important;overflow:hidden!important;}\nbody{font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif!important;}\n.topbar{position:static!important;visibility:hidden!important;pointer-events:none!important;}\n.aurora,.tabbar,.modal,.chat-fab,.chat-panel,.toast,.lg-bar-canvas,.lg-pill-canvas,.lg-el-canvas{display:none!important;}`;
+        styleEl.textContent = `${this.collectSameOriginCss()}\n*,*::before,*::after{animation:none!important;transition:none!important;}\nhtml,body{margin:0!important;padding:0!important;background:transparent!important;width:${docW}px!important;height:${docH}px!important;overflow:hidden!important;}\nbody{font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif!important;}\n.topbar{position:static!important;visibility:hidden!important;pointer-events:none!important;}\n.aurora,.tabbar,.modal,.chat-fab,.chat-panel,.toast,.lg-bar-canvas,.lg-pill-canvas{display:none!important;}`;
         headEl.appendChild(styleEl);
 
         const bodyEl = document.createElementNS(XHTML_NS, 'body');
@@ -1282,182 +1282,10 @@ void main() {
           }
         }
       }
-      // 3. Render Extra UI Glass Surfaces (topbar, cards, scan-cta, chat-fab)
-      renderExtraSurfaces(dpr);
     }
 
     if (Scrub.active || performance.now() < pillAnimatingUntil) {
       rafId = requestAnimationFrame(renderFrame);
-    }
-  }
-
-  /* ── Extra UI Glass Surfaces (Topbar, Cards, CTA, Chat FAB) ────────────── */
-  const extraSurfaces = new Map();
-  const sceneExtraCanvas = document.createElement('canvas');
-
-  function getExtraConfig(kind, cssH) {
-    const dark = isDarkMode();
-    if (kind === 'topbar') {
-      return {
-        blurAmount: 0.18,
-        refraction: 0.72,
-        chromAberration: 0.04,
-        edgeHighlight: dark ? 0.24 : 0.30,
-        specular: 0.14,
-        fresnel: 0.9,
-        distortion: 0.0,
-        cornerRadius: 0,
-        zRadius: 12,
-        opacity: 1.0,
-        saturation: 0.08,
-        tintStrength: 0.14,
-        brightness: dark ? -0.10 : 0.02,
-        shadowOpacity: dark ? 0.26 : 0.14,
-        shadowSpread: 10,
-        shadowOffsetY: 2,
-        bevelMode: 0,
-      };
-    }
-    if (kind === 'fab') {
-      return {
-        blurAmount: 0.06,
-        refraction: 0.92,
-        chromAberration: 0.06,
-        edgeHighlight: 0.34,
-        specular: 0.22,
-        fresnel: 1.0,
-        distortion: 0.0,
-        cornerRadius: Math.round(cssH * 0.5),
-        zRadius: 16,
-        opacity: 1.0,
-        saturation: 0.18,
-        tintStrength: 0.20,
-        brightness: dark ? -0.02 : 0.02,
-        shadowOpacity: 0.32,
-        shadowSpread: 12,
-        shadowOffsetY: 3,
-        bevelMode: 0,
-      };
-    }
-    if (kind === 'cta') {
-      return {
-        blurAmount: 0.16,
-        refraction: 0.80,
-        chromAberration: 0.05,
-        edgeHighlight: dark ? 0.28 : 0.34,
-        specular: 0.16,
-        fresnel: 1.0,
-        distortion: 0.0,
-        cornerRadius: 20,
-        zRadius: 16,
-        opacity: 1.0,
-        saturation: 0.10,
-        tintStrength: 0.16,
-        brightness: dark ? -0.05 : 0.02,
-        shadowOpacity: dark ? 0.28 : 0.16,
-        shadowSpread: 12,
-        shadowOffsetY: 2,
-        bevelMode: 0,
-      };
-    }
-    return {
-      blurAmount: 0.22,
-      refraction: 0.65,
-      chromAberration: 0.04,
-      edgeHighlight: dark ? 0.20 : 0.28,
-      specular: 0.12,
-      fresnel: 0.85,
-      distortion: 0.0,
-      cornerRadius: 22,
-      zRadius: 15,
-      opacity: 1.0,
-      saturation: 0.06,
-      tintStrength: 0.12,
-      brightness: dark ? -0.06 : 0.03,
-      shadowOpacity: dark ? 0.24 : 0.12,
-      shadowSpread: 12,
-      shadowOffsetY: 2,
-      bevelMode: 0,
-    };
-  }
-
-  function syncExtraSurfaces() {
-    if (!enabled || !renderer.gl) return;
-    const targets = [];
-    const topbar = document.querySelector('.topbar');
-    if (topbar) targets.push([topbar, 'topbar']);
-    const fab = document.getElementById('chatFab');
-    if (fab) targets.push([fab, 'fab']);
-    for (const el of document.querySelectorAll('.view.active .hero.glass, .view.active .card.glass, .view.active .scan-card.glass')) {
-      targets.push([el, 'card']);
-    }
-    for (const el of document.querySelectorAll('.view.active .scan-cta.glass')) {
-      targets.push([el, 'cta']);
-    }
-
-    const wanted = new Set(targets.map(([el]) => el));
-    for (const [el, entry] of extraSurfaces) {
-      if (!wanted.has(el) || !document.contains(el)) {
-        entry.canvas.remove();
-        extraSurfaces.delete(el);
-      }
-    }
-
-    for (const [el, kind] of targets) {
-      if (extraSurfaces.has(el)) continue;
-      const cv = document.createElement('canvas');
-      cv.className = 'lg-el-canvas';
-      cv.setAttribute('aria-hidden', 'true');
-      cv.style.cssText = 'position:absolute;left:-20px;top:-20px;pointer-events:none;z-index:0;';
-      el.insertBefore(cv, el.firstChild);
-      extraSurfaces.set(el, { canvas: cv, kind });
-    }
-  }
-
-  function unmountExtraSurfaces() {
-    for (const [, entry] of extraSurfaces) {
-      entry.canvas.remove();
-    }
-    extraSurfaces.clear();
-  }
-
-  function renderExtraSurfaces(dpr) {
-    syncExtraSurfaces();
-    const vh = window.innerHeight || 844;
-    for (const [el, entry] of extraSurfaces) {
-      if (entry.kind === 'topbar' && !el.classList.contains('is-scrolled')) {
-        entry.canvas.style.opacity = '0';
-        continue;
-      }
-      entry.canvas.style.opacity = '1';
-      const r = el.getBoundingClientRect();
-      if (r.width < 20 || r.height < 20 || r.bottom < -24 || r.top > vh + 24) continue;
-      const metrics = syncCanvasLayout(entry.canvas, el, dpr);
-      if (!metrics) continue;
-      if (sceneExtraCanvas.width !== metrics.pxW || sceneExtraCanvas.height !== metrics.pxH) {
-        sceneExtraCanvas.width = metrics.pxW;
-        sceneExtraCanvas.height = metrics.pxH;
-      }
-      const includeDom = entry.kind === 'topbar' || entry.kind === 'fab';
-      DomCapture.composeViewportRegion(
-        sceneExtraCanvas,
-        r.left - SHADOW_PAD,
-        r.top - SHADOW_PAD,
-        metrics.totalW,
-        metrics.totalH,
-        includeDom,
-      );
-      if (entry.kind === 'fab') {
-        const ctx = sceneExtraCanvas.getContext('2d');
-        if (ctx) {
-          ctx.fillStyle = isDarkMode() ? 'rgba(56, 178, 122, 0.56)' : 'rgba(18, 94, 60, 0.65)';
-          ctx.fillRect(0, 0, metrics.pxW, metrics.pxH);
-        }
-      }
-      const cfg = getExtraConfig(entry.kind, metrics.cssH);
-      if (renderer.uploadAndBlur(sceneExtraCanvas, metrics.pxW, metrics.pxH, cfg.blurAmount)) {
-        renderer.renderGlassPanel(entry.canvas, cfg, metrics.cssW, metrics.cssH, dpr);
-      }
     }
   }
 
@@ -1617,7 +1445,6 @@ void main() {
     document.documentElement.dataset.lgRefract = 'ybouane';
     document.documentElement.dataset.lgStatus = 'webgl1-ybouane';
 
-    syncExtraSurfaces();
     onGlobalDirty();
     DomCapture.scheduleCapture(30);
   }
@@ -1628,7 +1455,6 @@ void main() {
       rafId = 0;
     }
     ro?.disconnect();
-    unmountExtraSurfaces();
     if (barCanvas) {
       barCanvas.remove();
       barCanvas = null;
@@ -1755,7 +1581,7 @@ void main() {
       enabled,
       refraction: document.documentElement.dataset.lgRefract || 'none',
       engine: !enabled ? 'material-you' : (renderer.gl ? 'webgl-ybouane' : 'css-fallback'),
-      activeLenses: (mountedTabbar ? 2 : 0) + extraSurfaces.size,
+      activeLenses: mountedTabbar ? 2 : 0,
       contextType: enabled && renderer.gl ? 'webgl1' : 'none',
     }),
   };

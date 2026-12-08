@@ -1,7 +1,7 @@
 /* NutriScan AI — offline shell. API calls are never cached.
  * Every deployment bumps VERSION; old caches are deleted on activate.
  */
-const VERSION = 'v8.0.0';
+const VERSION = 'v8.1.0';
 const CACHE_NAME = `nutriscan-${VERSION}`;
 const CORE = [
   './',
@@ -20,10 +20,10 @@ const CORE = [
   './assets/scanner.js',
   './assets/settings.js',
   './assets/i18n.js',
-  './icons/icon-180.png?v=8.0.0',
-  './icons/icon-192.png?v=8.0.0',
-  './icons/icon-512.png?v=8.0.0',
-  './icons/maskable-512.png?v=8.0.0',
+  './icons/icon-180.png?v=8.1.0',
+  './icons/icon-192.png?v=8.1.0',
+  './icons/icon-512.png?v=8.1.0',
+  './icons/maskable-512.png?v=8.1.0',
 ];
 
 self.addEventListener('install', (event) => {

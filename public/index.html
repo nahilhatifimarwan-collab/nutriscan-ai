@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="nutriscan-build" content="8.0.0">
+  <meta name="nutriscan-build" content="8.1.0">
   <meta name="page-type" content="software">
   <meta name="site-kind" content="software">
   <title>NutriScan AI — Diario visual de comidas</title>
@@ -16,18 +16,18 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="NutriScan">
-  <link rel="manifest" href="./manifest.webmanifest?v=8.0.0">
-  <link rel="apple-touch-icon" href="./icons/icon-180.png?v=8.0.0">
-  <link rel="icon" href="./icons/icon-192.png?v=8.0.0" sizes="192x192" type="image/png">
+  <link rel="manifest" href="./manifest.webmanifest?v=8.1.0">
+  <link rel="apple-touch-icon" href="./icons/icon-180.png?v=8.1.0">
+  <link rel="icon" href="./icons/icon-192.png?v=8.1.0" sizes="192x192" type="image/png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=DM+Mono:wght@400;500&family=Figtree:wght@400;500;600;700&family=Noto+Sans+Arabic:wght@400;500;600;700&display=swap">
-  <script src="./assets/boot.js?v=8.0.0"></script>
-  <link rel="stylesheet" href="./assets/app.css?v=8.0.0">
-  <script type="module" src="./assets/app.js?v=8.0.0"></script>
-  <script type="module" src="./assets/apple-fluid.js?v=8.0.0"></script>
-  <script type="module" src="./assets/liquid-glass.js?v=8.0.0"></script>
-  <script type="module" src="./assets/onboarding.js?v=8.0.0"></script>
+  <script src="./assets/boot.js?v=8.1.0"></script>
+  <link rel="stylesheet" href="./assets/app.css?v=8.1.0">
+  <script type="module" src="./assets/app.js?v=8.1.0"></script>
+  <script type="module" src="./assets/apple-fluid.js?v=8.1.0"></script>
+  <script type="module" src="./assets/liquid-glass.js?v=8.1.0"></script>
+  <script type="module" src="./assets/onboarding.js?v=8.1.0"></script>
 </head>
 <body data-mode="dark" data-theme="emerald">
   <div class="aurora" aria-hidden="true">
@@ -147,13 +147,13 @@
             <span class="scan-cta-icon"><svg class="ico"><use href="#i-camera"></use></svg></span>
             <span class="scan-cta-text">
               <strong data-i18n="scan_cta_title">Analizar una comida</strong>
-              <span data-i18n="scan_cta_sub">Foto, código de barras o etiqueta nutricional</span>
+              <span data-i18n="scan_cta_sub">Foto, código de barras o etiqueta</span>
             </span>
             <svg class="ico scan-cta-chevron"><use href="#i-chevron"></use></svg>
           </button>
 
           <button class="btn btn-secondary btn-sm" id="suggestRecipeBtn" type="button">
-            <svg class="ico"><use href="#i-sparkle"></use></svg> <span data-i18n="suggest_recipe_btn">Sugerir receta según lo que te falta</span>
+            <svg class="ico"><use href="#i-sparkle"></use></svg> <span data-i18n="suggest_recipe_btn">Sugerir una receta para hoy</span>
           </button>
 
           <div class="section-head" id="homeFavoritesHead">
@@ -569,7 +569,7 @@
       <section class="view" id="view-settings" data-view="settings" aria-labelledby="settingsTitle">
         <div class="view-head">
           <h1 class="display" id="settingsTitle" data-i18n="settings_title">Ajustes</h1>
-          <p class="muted" data-i18n="settings_sub">Preferencias, objetivos diarios, caché offline y gestión privada de datos en tu dispositivo.</p>
+          <p class="muted" data-i18n="settings_sub">Tu perfil, aspecto de la app, metas diarias y copia de seguridad.</p>
         </div>
 
         <div class="settings-col">
@@ -594,7 +594,7 @@
             <div class="settings-block">
               <div class="settings-subhead">
                 <h3 data-i18n="profiles_title">Perfiles</h3>
-                <span class="muted small" data-i18n="profiles_multi_tag">Multiusuario local</span>
+                <span class="muted small" data-i18n="profiles_multi_tag">En este dispositivo</span>
               </div>
               <p class="muted small" data-i18n="profiles_desc">Cada perfil mantiene su propio diario, metas, biometría y planes.</p>
               <div class="settings-actions">
@@ -618,16 +618,16 @@
             </div>
             <div class="settings-block">
               <div class="settings-subhead">
-                <h3 data-i18n="glass_mode_title">Barra inferior e interfaz</h3>
-                <span class="muted small" data-i18n="glass_mode_tag">WebGL / Material You</span>
+                <h3 data-i18n="glass_mode_title">Estilo de la barra</h3>
+                <span class="muted small" data-i18n="glass_mode_tag">Cristal / Ligero</span>
               </div>
               <div class="settings-actions">
                 <div class="extra-chips" id="glassModeChips">
-                  <button class="chip" type="button" data-glassmode="on" data-i18n="glass_mode_webgl">Liquid Glass (WebGL)</button>
+                  <button class="chip" type="button" data-glassmode="on" data-i18n="glass_mode_webgl">Liquid Glass</button>
                   <button class="chip" type="button" data-glassmode="off" data-i18n="glass_mode_lite">Material You (Ligero)</button>
                 </div>
               </div>
-              <p class="fineprint" data-i18n="glass_mode_note">Liquid Glass activa refracción WebGL2 solo en la barra inferior; Material You la desactiva para máximo rendimiento y menor consumo.</p>
+              <p class="fineprint" data-i18n="glass_mode_note">Liquid Glass da un efecto de cristal real a la barra inferior; Material You lo simplifica para ahorrar batería.</p>
             </div>
 
             <hr class="settings-divider">
@@ -656,20 +656,20 @@
                 <h2 data-i18n="app_guide_title">Aplicación y guía</h2>
                 <span class="muted small" id="appVersion">v7.5.2</span>
               </div>
-              <p class="muted small" data-i18n="app_guide_desc">Instala NutriScan como PWA o fuerza una recarga limpia de caché conservando tus datos.</p>
+              <p class="muted small" data-i18n="app_guide_desc">Guarda NutriScan en tu pantalla de inicio o busca la última versión sin perder tus datos.</p>
               <div class="settings-actions">
                 <button class="btn btn-secondary btn-sm" id="installBtn" type="button">
                   <svg class="ico"><use href="#i-install"></use></svg> <span data-i18n="install_app_btn">Instalar aplicación</span>
                 </button>
                 <button class="btn btn-secondary btn-sm" id="forceUpdateBtn" type="button">
-                  <svg class="ico"><use href="#i-download"></use></svg> <span data-i18n="force_update_btn">Forzar actualización</span>
+                  <svg class="ico"><use href="#i-download"></use></svg> <span data-i18n="force_update_btn">Actualizar app</span>
                 </button>
                 <button class="btn btn-secondary btn-sm" id="replayOnboardingBtn" type="button">
                   <svg class="ico"><use href="#i-info"></use></svg> <span data-i18n="replay_onboarding_btn">Ver guía de bienvenida</span>
                 </button>
               </div>
               <p class="fineprint" id="installHint" data-i18n="install_hint_default">La instalación requiere HTTPS (o localhost) y un navegador compatible.</p>
-              <p class="fineprint" id="forceUpdateHint" data-i18n="force_update_hint">Comprueba la versión en el servidor, limpia la caché y recarga.</p>
+              <p class="fineprint" id="forceUpdateHint" data-i18n="force_update_hint">Busca mejoras recientes y recarga la app de forma segura.</p>
             </div>
           </section>
 
@@ -746,7 +746,7 @@
                 </div>
                 <button class="btn btn-primary btn-sm goals-save" type="submit" data-i18n="calc_save_goals_btn">Calcular y guardar metas</button>
               </form>
-              <p class="fineprint" data-i18n="mifflin_note">Cálculo orientativo con Mifflin-St Jeor.</p>
+              <p class="fineprint" data-i18n="mifflin_note">Cálculo orientativo según tu edad, peso, altura y actividad.</p>
             </div>
 
             <hr class="settings-divider">
@@ -790,7 +790,7 @@
         </div>
 
         <footer class="app-footer">
-          <p><span class="brand-inline">NutriScan<span class="brand-ai">AI</span></span> · <span data-i18n="footer_meta">v8.0.0 · Código abierto MIT</span></p>
+          <p><span class="brand-inline">NutriScan<span class="brand-ai">AI</span></span> · <span data-i18n="footer_meta">v8.1.0 · Código abierto MIT</span></p>
           <p class="fineprint" data-i18n="footer_note">Funciona en tu navegador sin cuentas ni suscripciones.</p>
         </footer>
       </section>
